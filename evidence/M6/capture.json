@@ -1,0 +1,52 @@
+{
+  "starts": [
+    0.04499999999999993,
+    16.082333333333334
+  ],
+  "rate": 48000,
+  "latency": 0.032,
+  "sourceFormat": "PCM master",
+  "sourceMaxStep": 0.03047385811805725,
+  "encodedMaxStep": 0.030466243624687195,
+  "frameCount": 896,
+  "sourceFrames": 1474,
+  "firstAudioSeconds": 0.045083333333333336,
+  "pauseIconSeconds": [
+    1.0333333333333334,
+    17.1
+  ],
+  "secondStartDifferenceMs": 29.33333333333188,
+  "masterDelayMs": 1055,
+  "encodedChanges": [
+    {
+      "bar": 2,
+      "seconds": 7.133333333333334,
+      "errorMs": 33
+    },
+    {
+      "bar": 3,
+      "seconds": 10.133333333333333,
+      "errorMs": 33
+    },
+    {
+      "bar": 4,
+      "seconds": 13.133333333333333,
+      "errorMs": 33
+    },
+    {
+      "bar": 2,
+      "seconds": 20.166666666666668,
+      "errorMs": 29
+    },
+    {
+      "bar": 3,
+      "seconds": 23.166666666666668,
+      "errorMs": 29
+    },
+    {
+      "bar": 4,
+      "seconds": 26.166666666666668,
+      "errorMs": 29
+    }
+  ]
+}

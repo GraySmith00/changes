@@ -2,12 +2,14 @@ import {mountWasm} from './blood-dom.js'
 import {hydrateCharts,chartIO,copyLink} from './files.js'
 import {hydrateLocal,dataIO} from './local.js'
 import {installation,registerOffline} from './install.js'
+import {inputHost} from './input.js'
 import {audioHost} from './audio.js'
 
 const root=document.getElementById('app')
 const tooltip=document.getElementById('tooltip')
 const notify=(...args)=>ui.notify(...args)
 const sound=audioHost(notify)
+const mic=inputHost(notify,sound.context)
 let ui, saved='', storage=true, prior, dialog, panelId, bar
 try { saved=localStorage.getItem('changes.setup')||'';if(saved.length>32768) saved='?' }
 catch { storage=false }
@@ -20,6 +22,7 @@ root.addEventListener('bw-port',({detail})=>{
     case 'frame': $('.head')?.style.setProperty('--pos',arg+'%');break
     case 'book':case 'download':case 'import':case 'link':case 'personal':
       chartIO(op,arg,notify);break
+    case 'capture':case 'disable':case 'calibrate':mic(op,arg);break
     case 'update':case 'install': installation(op,notify);break
     case 'save':case 'history':case 'backup':case 'restore':case 'reset':case 'replace':
       dataIO(op,arg,notify);break

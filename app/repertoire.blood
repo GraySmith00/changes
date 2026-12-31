@@ -174,5 +174,11 @@ pub fn preset_setup(i: u64, key: u64) -> Setup {
         a.study.scale = match p.id { "dorian"=>7, "mixolydian"=>10, "lydian"=>9, _=>4 }
     }
     if p.id=="countrytriads" { a.study.layer = 4 }
+    if p.id=="stops" { a.study.roles = 3 }
+    if p.collection==1 { a.band.groove = 3; a.band.bass = 1; a.band.piano = 2 }
+    if p.collection==2 { a.band.groove = 2; a.band.bass = 2; a.band.piano = 1 }
+    if p.collection==3 { a.band.piano = 2; a.band.bass = 1 }
+    if p.collection==4 { a.band.piano = 1; a.band.groove = 1 }
+    if p.id=="western" { a.band.groove = 2 }
     a
 }

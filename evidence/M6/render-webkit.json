@@ -1,0 +1,26 @@
+{
+  "engine": "27.2",
+  "rate": 24000,
+  "seconds": 12,
+  "events": 44,
+  "scheduled": 20,
+  "clicks": 20,
+  "firstSound": 0.04504166666666667,
+  "firstClick": 0.04504166666666667,
+  "minLeadMs": 44.99999999999993,
+  "scheduledDriftMs": 0,
+  "renderDriftMs": 0,
+  "maxOnsetMs": 0.04166666666716168,
+  "peak": 0.2978224754333496,
+  "clippedSamples": 0,
+  "tail": 0,
+  "rms": 0.04676969835909579,
+  "countRms": 0.0017617429590213965,
+  "bandRms": 0.052598150906966075,
+  "firstFourChanges": [
+    3.045,
+    6.045,
+    9.045,
+    12.045
+  ]
+}

@@ -38,9 +38,9 @@ pub fn progress(s: State, mut v: web.View<Msg>) {
     if log.is_empty() {
         v.h3 { v => v.text("Your first session") }
         v.p { v => v.text("Press Play and practice through a change. Active time starts after the count-in. Use Reflect to record how it felt.") }
-        button(mut v,"primary","studio","Back to the studio","",.Open(0))
-        button(mut v,"row","book","Browse exercises","",.Open(5))
-        button(mut v,"row","settings","Manage local data","",.Open(16))
+        button(mut v, "primary", "studio", .Open(0), "Back to the studio", "")
+        button(mut v, "row", "book", .Open(5), "Browse exercises", "")
+        button(mut v, "row", "settings", .Open(16), "Manage local data", "")
         return
     }
     let elapsed = 0u64
@@ -93,9 +93,7 @@ pub fn progress(s: State, mut v: web.View<Msg>) {
     for j in 0..log.len() {
         let record = log[log.len()-j-1]
         if record.rating==0 || record.transition.is_empty() { continue }
-        let duplicate = false
-        for pair in seen { if pair==record.transition { duplicate = true; break } }
-        if duplicate { continue }
+        if seen.contains(record.transition) { continue }
         seen.push(record.transition.clone())
         if record.rating==3 { continue }
         v.div { v =>
@@ -137,19 +135,20 @@ pub fn progress(s: State, mut v: web.View<Msg>) {
     }
     v.div { v =>
         v.class("stack")
-        if s.journal.page>0 { button(mut v,"plain","back","Newer","",.Local(.Newer)) }
-        if high>10 { button(mut v,"plain","right","Older","",.Local(.Older)) }
+        if s.journal.page>0 { button(mut v, "plain", "back", .Local(.Newer), "Newer", "") }
+        if high>10 { button(mut v, "plain", "right", .Local(.Older), "Older", "") }
     }
-    button(mut v,"row","settings","Manage local data","",.Open(16))
+    button(mut v, "row", "settings", .Open(16), "Manage local data", "")
 }
 
 pub fn settings(s: State, mut v: web.View<Msg>) {
-    button(mut v,"row","range","Fretboard settings","",.Open(2))
-    button(mut v,"row","layers","Practice layers","",.Open(3))
-    button(mut v,"row","target","Voice leading","",.Open(8))
-    button(mut v,"row","metro","Playback","",.Open(4))
-    button(mut v,"row","mixer","Mixer","",.Open(13))
-    button(mut v,"row","menu","Keyboard shortcuts","",.Open(20))
+    button(mut v, "row", "range", .Open(2), "Fretboard settings", "")
+    button(mut v, "row", "layers", .Open(3), "Practice layers", "")
+    button(mut v, "row", "target", .Open(8), "Voice leading", "")
+    button(mut v, "row", "metro", .Open(4), "Playback", "")
+    button(mut v, "row", "mixer", .Open(13), "Mixer", "")
+    button(mut v, "row", "mic", .Open(21), "Guitar input", "")
+    button(mut v, "row", "menu", .Open(20), "Keyboard shortcuts", "")
     v.h3 { v => v.text("Offline practice") }
     let status = match s.journal.offline {
         1 => "Ready offline on this device. Keep site data to practice without a connection.",
@@ -159,9 +158,9 @@ pub fn settings(s: State, mut v: web.View<Msg>) {
     v.p { v => v.class("offline-status"); v.text(status) }
     if s.journal.update {
         if running(s.clock) { v.p { v => v.text("An update is ready. Stop playback to apply it.") } }
-        else { button(mut v,"primary","restart","Update and reload","",.Local(.Update)) }
+        else { button(mut v, "primary", "restart", .Local(.Update), "Update and reload", "") }
     }
-    if s.journal.install==1 { button(mut v,"row","plus","Install Changes","",.Local(.Install)) }
+    if s.journal.install==1 { button(mut v, "row", "plus", .Local(.Install), "Install Changes", "") }
     else if s.journal.install==2 { v.p { v => v.class("hint"); v.text("Running as an installed app.") } }
     else {
         v.p { v => v.class("hint"); v.text("Use your browser’s Install option if available. In Safari on iPad, choose Share → Add to Home Screen. You can also keep practicing in this tab.") }
@@ -169,33 +168,33 @@ pub fn settings(s: State, mut v: web.View<Msg>) {
     v.h3 { v => v.text("Local data") }
     if s.book.shared {
         v.p { v => v.text("This exercise is temporary. Return to your setup to manage backups and resets.") }
-        button(mut v,"row","restart","Return to my setup","",.Book(.Personal))
+        button(mut v, "row", "restart", .Book(.Personal), "Return to my setup", "")
         return
     }
     v.p { v => v.text(if s.journal.storage { "A backup includes your setup, saved charts and practice log. It never includes audio." } else { "Storage is blocked or full. Export a backup before closing this tab." }) }
-    button(mut v,"row","share","Export backup","",.Local(.Export))
+    button(mut v, "row", "share", .Local(.Export), "Export backup", "")
     if s.journal.storage {
-        button(mut v,"row","list","Import backup","",.Local(.Import))
-        button(mut v,"row danger","restart","Reset local data","",.Open(18))
+        button(mut v, "row", "list", .Local(.Import), "Import backup", "")
+        button(mut v, "row danger", "restart", .Open(18), "Reset local data", "")
     }
 }
 
 pub fn confirm_local(s: State, mut v: web.View<Msg>) {
     if s.panel==18 {
         v.p { v => v.text("Erase your setup, saved charts and all practice history on this device? This cannot be undone.") }
-        button(mut v,"row","share","Export backup","",.Local(.Export))
-        button(mut v,"primary danger","","Erase Changes data","",.Local(.Clear))
+        button(mut v, "row", "share", .Local(.Export), "Export backup", "")
+        button(mut v, "primary danger", "", .Local(.Clear), "Erase Changes data", "")
     } else if s.journal.pending is .Some(backup) {
         v.p { v => v.text("Replace the setup, charts and history on this device with ${backup.charts.len()} charts and ${backup.history.entries.len()} practice entries?") }
-        button(mut v,"primary","check","Replace local data","",.Local(.Confirm))
+        button(mut v, "primary", "check", .Local(.Confirm), "Replace local data", "")
     }
-    button(mut v,"row","back","Cancel","",.Open(16))
+    button(mut v, "row", "back", .Open(16), "Cancel", "")
 }
 
 pub fn shortcuts(mut v: web.View<Msg>) {
     let keys = ["Space","Enter","←  →","↑  ↓","M","L","T","F","H","N","V","Esc"]
     let actions = ["Play / pause","Restart","Previous / next chord","Tempo up / down","Metronome","Loop","Tap tempo","Focus view","Hide notes","Next chord preview","Voice-leading line","Close or exit focus"]
-    button(mut v,"plain","back","Settings","",.Open(16))
+    button(mut v, "plain", "back", .Open(16), "Settings", "")
     v.p { v => v.text("Tab to the fretboard. Use the arrows to move and Enter to audition a note. Press Escape to return to studio shortcuts.") }
     for i in 0..keys.len() {
         v.div { v =>

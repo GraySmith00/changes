@@ -1,0 +1,290 @@
+[
+  {
+    "width": 1024,
+    "chord": "Dm7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 1024,
+    "chord": "G7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 1024,
+    "chord": "Cmaj7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 1024,
+    "chord": "Cmaj7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "Dm7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "G7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "Cmaj7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "Cmaj7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 430,
+    "chord": "Dm7",
+    "neck": 454,
+    "target": 517,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 430,
+    "chord": "G7",
+    "neck": 454,
+    "target": 517,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 430,
+    "chord": "Cmaj7",
+    "neck": 454,
+    "target": 517,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 430,
+    "chord": "Cmaj7",
+    "neck": 454,
+    "target": 517,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 412,
+    "chord": "Dm7",
+    "neck": 451,
+    "target": 511,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 412,
+    "chord": "G7",
+    "neck": 451,
+    "target": 511,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 412,
+    "chord": "Cmaj7",
+    "neck": 451,
+    "target": 511,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 412,
+    "chord": "Cmaj7",
+    "neck": 451,
+    "target": 511,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 399,
+    "chord": "Dm7",
+    "neck": 450,
+    "target": 505,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 399,
+    "chord": "G7",
+    "neck": 450,
+    "target": 505,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 399,
+    "chord": "Cmaj7",
+    "neck": 450,
+    "target": 505,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 399,
+    "chord": "Cmaj7",
+    "neck": 450,
+    "target": 505,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "Dm7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "G7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "Cmaj7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "Cmaj7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 375,
+    "chord": "Dm7",
+    "neck": 421,
+    "target": 463,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 375,
+    "chord": "G7",
+    "neck": 421,
+    "target": 463,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 375,
+    "chord": "Cmaj7",
+    "neck": 421,
+    "target": 463,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 375,
+    "chord": "Cmaj7",
+    "neck": 421,
+    "target": 463,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 360,
+    "chord": "Dm7",
+    "neck": 365,
+    "target": 408,
+    "available": 34,
+    "issues": []
+  },
+  {
+    "width": 360,
+    "chord": "G7",
+    "neck": 365,
+    "target": 408,
+    "available": 34,
+    "issues": []
+  },
+  {
+    "width": 360,
+    "chord": "Cmaj7",
+    "neck": 365,
+    "target": 408,
+    "available": 34,
+    "issues": []
+  },
+  {
+    "width": 360,
+    "chord": "Cmaj7",
+    "neck": 365,
+    "target": 408,
+    "available": 34,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "Dm7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "G7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "Cmaj7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "Cmaj7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  }
+]

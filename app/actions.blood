@@ -6,8 +6,12 @@ pub fn persist(s: State, mut c: web.Cmds<Msg>) {
 }
 
 pub fn rebuild(mut s: State, mut c: web.Cmds<Msg>) {
+    if !running(s.clock) || s.clock.waiting { refresh(mut s); return }
+    let previous = s.score.clone()
+    let route = s.path.clone()
     refresh(mut s)
-    if running(s.clock) { begin(mut s,s.clock.shown,mut c) }
+    if s.ear.status==2 && (s.path!=route || assessment_available(s)!=s.ear.armed) { arm(mut s) }
+    revise_score(mut s,previous,mut c)
 }
 
 pub fn change_key(mut s: State, key: u64, mut c: web.Cmds<Msg>) {
@@ -24,7 +28,7 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
     let n = std.num.parse_u64(value) ?? 10000u64
     match id {
         1 => change_key(mut s,n,mut c),
-        2 => tempo(mut s,if n==10000 { s.setup.bpm } else { n },mut c),
+        2 => tempo(mut s,n,mut c),
         3 => { s.setup.count = std.num.min(2u64,n); if s.clock.phase==.Counting { silence(mut s,.Stopped,mut c) } },
         4 | 5 => {
             let top = s.setup.neck.frets-s.setup.neck.capo
@@ -42,18 +46,21 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
             draft_text(mut s,value)
             return true
         },
-        7 => { s.setup.labels = std.num.min(5u64,n); s.hidden = false },
+        7 => { s.setup.labels = std.num.min(5u64,n); s.hidden = false; s.reveal = false },
         8 => {
-            let chart = parse_chart(s.setup.text,n)
+            let chart = remeter(s.chart,n)
             if !chart.error.is_empty() { s.notice = chart.error; return true }
             silence(mut s,.Stopped,mut c)
             s.setup.meter = n
+            s.setup.text = chart_text(chart)
             s.chart = move chart
+            s.clock.beat = s.chart.segments[s.first].start/PPQ%beats(n)
             refresh(mut s)
         },
         46 => { s.scratch = value.clone(); return true },
-        45 => { s.journal.flagged = std.num.clamp(n,s.first,s.last); return true },
-        40 | 41 | 42 | 43 => library_field(mut s,id,value),
+        45 => { s.journal.flagged = if selected(s,n) { n } else { s.first }; return true },
+        40 | 41 | 42 | 43 | 44 => library_field(mut s,id,value),
+        70 | 71 | 72 => input_field(mut s,id,value,mut c),
         _ if id>=50 => band_field(mut s,id,n,mut c),
         _ => practice_field(mut s,id,n,value,mut c)
     }
@@ -65,13 +72,13 @@ priv fn toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
         1 => { s.setup.click = !s.setup.click; rebuild(mut s,mut c) },
         2 => { s.setup.demo = !s.setup.demo; rebuild(mut s,mut c) },
         3 => {
-            if s.setup.labels==5 { s.setup.labels = 0; s.hidden = false }
-            else { s.hidden = !s.hidden }
+            if s.setup.labels==5 && !s.reveal { s.setup.labels = 0; s.hidden = false }
+            else { s.hidden = !s.hidden || s.reveal }
             s.reveal = false
         },
         4 => s.focused = !s.focused,
         5 => s.setup.preview = !s.setup.preview,
-        6 => { s.setup.loop_on = !s.setup.loop_on; rebuild(mut s,mut c) },
+        6 => toggle_loop(mut s,mut c),
         7 => s.setup.neck.left = !s.setup.neck.left,
         8 => s.setup.neck.proportional = !s.setup.neck.proportional,
         9 => { s.setup.guides_only = !s.setup.guides_only; rebuild(mut s,mut c) },
@@ -81,10 +88,12 @@ priv fn toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
 }
 
 priv fn handle_host(mut s: State, kind: u32, id: u32, value: str, mut c: web.Cmds<Msg>) -> bool {
+    if kind==16 { return input_message(mut s,id,value,mut c) }
     if kind==15 { local_message(mut s,id,value,mut c); return true }
     if kind>=10 && kind<=13 { read_library(mut s,kind,value,mut c); return true }
     let now = std.num.parse_f64(value) ?? 0.0
-    if kind<=4 && id.to_u64()!=s.clock.generation { return false }
+    if kind<=4 && (id.to_u64()!=s.clock.generation || !running(s.clock)) { return false }
+    if kind==1 && !s.clock.waiting { return false }
     match kind {
         1 => { launch(mut s,now); pump(mut s,now,mut c); false },
         2 => { pump(mut s,now,mut c); false },
@@ -127,8 +136,24 @@ priv fn handle_host(mut s: State, kind: u32, id: u32, value: str, mut c: web.Cmd
     }
 }
 
+priv fn valid_entry(id: u64, text: str) -> bool {
+    if id==14 { return true }
+    if id==71 { let _ = std.text.parse_i64(text) ?? return false }
+    else { let _ = std.num.parse_u64(text) ?? return false }
+    true
+}
+
 pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
     if msg is .Host(kind,id) { return handle_host(mut s,kind,id,value,mut c) }
+    // Controlled inputs are re-emitted on every paint. Hold uncommitted
+    // text across clock ticks, worker updates and device orientation changes.
+    if msg is .Editing(id) {
+        s.edit.id = id
+        s.edit.value = value.clone()
+        return false
+    }
+    let editing = s.edit.id
+    s.edit.id = 0
     s.notice = ""
     match msg {
         .Play => {
@@ -140,18 +165,22 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
         .Previous => { s.scratch = ""; seek(mut s,preceding(s),mut c) },
         .Next => { s.scratch = ""; seek(mut s,following(s),mut c) },
         .Seek(i) => seek(mut s,i,mut c),
-        .Line(i) => { s.setup.line = i; rebuild(mut s,mut c); persist(s,mut c) },
+        .Line(i) => { s.setup.line = i; if i==3 { s.setup.guides_only = false }; rebuild(mut s,mut c); persist(s,mut c) },
         .Select(string,fret) => {
             let p = position(tuning(s.setup.neck),s.setup.neck.capo,string,fret)
             s.picked = .Some(p)
             s.anchor_at = s.index
-            if s.setup.line>=3 { rebuild(mut s,mut c) }
+            if s.setup.line>=3 { rebuild(mut s,mut c); persist(s,mut c) }
             send_levels(s,mut c)
             c.port("app","note ${frequency(p.midi,s.setup.reference)}")
         },
         .Field(id) => {
+            if id==editing && !valid_entry(id,value) {
+                s.notice = "Use a whole number. The previous setting is unchanged."
+                return true
+            }
             if !handle_field(mut s,id,value,mut c) { return false }
-            if id!=6 && (id<40 || id>=50) { persist(s,mut c) }
+            if id!=6 && (id<40 || (id>=50 && id<70)) { persist(s,mut c) }
         },
         .Toggle(id) => { toggle(mut s,id,mut c); persist(s,mut c) },
         .Tempo(delta) => {
@@ -176,7 +205,7 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
         .Book(action) => book_action(mut s,action,value,mut c),
         .Isolate(n) => {
             s.first = if n==0 { 0 } else { s.index }
-            s.last = if n==0 { s.chart.segments.len()-1 } else { std.num.min(s.index+n-1,s.chart.segments.len()-1) }
+            s.last = if n==0 { s.chart.segments.len()-1 } else { (s.index+n-1)%s.chart.segments.len() }
             s.setup.loop_on = true
             refresh(mut s)
             seek(mut s,s.first,mut c)
@@ -192,11 +221,12 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
             s.notice = if s.journal.storage { "Reflection saved on this device." } else { "Reflection kept in this session. Export a backup to keep it." }
             s.panel = 0
         },
+        .Input(action) => input_action(mut s,action,mut c),
         .Listen(i) => explorer_sound(s,i,mut c),
         .ShowScale => show_scale(mut s,mut c),
         .Local(action) => local_action(mut s,action,mut c),
         .Tap => c.port("app","tap"),
-        .Host(_,_) => ()
+        .Editing(_) | .Host(_,_) => ()
     }
     s.revision += 1
     true

@@ -23,7 +23,7 @@ pub struct Neck {
     pub caged: u64 = 0
 }
 
-@derive(Copy, Eq, Show)
+@derive(std.Json, Copy, Eq, Show)
 pub struct Position {
     pub string: u64
     pub fret: u64
@@ -80,7 +80,8 @@ pub fn frequency_text(midi: u64, reference: u64) -> str {
 
 pub fn scientific(p: Pitch, midi: u64) -> str {
     let oct = octave(midi)
-    if p.letter==6 && p.pc<2 { oct -= 1 }
-    if p.letter==0 && p.pc>9 { oct += 1 }
+    let written = NATURALS[p.letter].to_i64()-p.pc.to_i64()
+    if written>=6 { oct -= 1 }
+    if written< -6 { oct += 1 }
     "${spelled(p)}$oct"
 }

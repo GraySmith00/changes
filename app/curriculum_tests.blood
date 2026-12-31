@@ -42,3 +42,73 @@ test "fade never grades, reveal is reversible and a seed is deterministic" {
     let b = Setup {}
     for _i in 0..20 { assert seeded(mut a)==seeded(mut b) }
 }
+
+test "physical double stops and displayed arpeggios match demonstration pitches" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    for pc in 0..12 {
+        let a = preset_setup(26,pc)
+        assert a.preset=="stops"
+        a.demo = true
+        replace_chart(mut s,move a,0,128,mut c)
+        assert s.path.len()==s.chart.segments.len()
+        assert !assessment_available(s)
+        for i in 0..s.path.len() {
+            let root = s.path[i]
+            let ch = s.chart.segments[i].chord
+            let upper = partner(s.setup,ch,root)
+            assert upper.is_some()
+            if upper is .Some(t) {
+                assert t.string+1==root.string
+                assert t.midi==root.midi+3 || t.midi==root.midi+4
+                assert tone_at(ch.tones,t.midi) is .Some(note) && note.degree==3
+                let attacks = 0u64
+                for e in s.score {
+                    if e.part==4 && e.pulse==s.chart.segments[i].start {
+                        assert e.hz==frequency(root.midi,440) || e.hz==frequency(t.midi,440)
+                        attacks+=1
+                    }
+                }
+                assert attacks==2
+            }
+        }
+    }
+    let a = Setup { demo: true, study: Study { layer: 5 } }
+    replace_chart(mut s,move a,0,3,mut c)
+    let order = arpeggio(s.setup,s.chart.segments[0].chord,s.path[0])
+    assert order.len()==4
+    let played = 0u64
+    for e in s.score {
+        if e.part==4 && e.pulse<4*PPQ {
+            assert e.hz==frequency(order[played%order.len()].midi,440)
+            played+=1
+        }
+    }
+    assert played==8
+}
+
+test "brief hints follow every change including a split bar and partial beat" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    s.draft = "| Dm7:1 G7:3 | Cmaj7 |"
+    let _ = on(mut s,.Apply,"",mut c)
+    s.setup.study.assist = 4
+    s.setup.count = 0
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    let start = s.clock.launch
+    let _ = frame(mut s,start+0.05,mut c)
+    assert !visible_answer(s)
+    assert frame(mut s,start+0.42,mut c)
+    assert visible_answer(s)
+    assert practice_cue(s).starts_with("Next, aim")
+    let _ = frame(mut s,start+0.81,mut c)
+    assert s.index==1 && !visible_answer(s)
+    let _ = frame(mut s,start+2.32,mut c)
+    assert s.index==1 && visible_answer(s)
+    let _ = frame(mut s,start+3.01,mut c)
+    assert s.index==2 && !visible_answer(s)
+    s.setup.loop_on = false
+    let _ = frame(mut s,start+5.92,mut c)
+    assert !visible_answer(s)
+}

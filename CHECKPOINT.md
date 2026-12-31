@@ -41,3 +41,24 @@
 - `scripts/b check --all-errors && sh scripts/clean.sh` passed, 23 native checks and matching clean output. `EVIDENCE=evidence/M5 npx playwright test` passed 46 browser checks. Five intentional project/profile skips. See evidence/M5 for calendar and explorer, touch renderings, offline upgrade logs and DevTools trace.
 - Added journal, progress, explorer, local storage adapter, shortcuts, scoped manifest, worker and build-time digest generator. Touch tests on Chrome, Firefox and WebKit. No physical tablet or OS installation. Device-level Safari audio is open. Earlier unversioned setup migrates on save. Deliberately broken Wasm rejected during upgrade, then complete upgrade verified.
 - Next M6. Integrate opt-in pitch input via synthetic fixtures, verify finite transport, sound, CPU, memory and ten-minute drift. Complete docs, static bundle and preview. Use real input only with user authorization.
+
+## M6 verification underway
+
+- Restored after a context boundary at 02:30 UTC. Rechecked status and ran `scripts/b test --engine native app/` with 41 passing. Build, 96 width checks, the finite transport model, synthetic input, release capture and the first 600 s live profile all ran. See evidence/M6 and .tools/previews.
+- Added Blood pitch and practice feedback, transport model, exercise refinements, demos, dynamic guide search, expanded touch test grid and offline audio checks. Upgraded packaging, bootstrapping and case-study tooling. Never opened a real input device.
+- Next stabilize small-screen harmony height during transitions, verify the final source in all engines and the clean install, rerun the live profile and capture, complete docs, close the evidence ledger, tag M6. Preview still on loopback port 4173.
+
+## M6 build and release checks passed · timing run in progress
+
+- Current local server still serves the final 21-file dist and matches the static ZIP member for member. The built-in preview installed its waiting update and now opens on Dm7. Keep session 45624 running. Rechecked the project PRD against the supplied original.
+- Last passing checks were `scripts/b check --all-errors`, `scripts/b lint app/`, `scripts/b test --engine native app/`, `scripts/b build`, `EVIDENCE=evidence/M6 node tests/pitch.mjs`, `EVIDENCE=evidence/M6 npx playwright test`, `sh scripts/clean.sh`, `LOCAL_LLD=1 sh scripts/fresh.sh`, `python3 scripts/package.py` and `(cd release && shasum -a 256 -c SHA256SUMS)`. 45 native and 100 browser passes with five intentional skips. The intermittent WebKit fade loss was reproduced in all engines, fixed and covered. All code and scale totals through the release build are in evidence/tables.md. The ledger phase is closed.
+- Updated Blood modules cover the detector, model, scoring, exact meter and loop handling, CAGED, repair suggestions, controlled field drafts and accessibility. Added recording, clean reinstall and packaging tools. README, Architecture, Benchmarks, Roadmap and AI Ship Lab now link release evidence. See [release index](evidence/M6/README.md) and [Blood notes](BLOOD_NOTES.md).
+- The elapsed-time profile ran from 02:42:45 to 02:52:46 UTC. Its finished results follow.
+
+## M6 complete · release handoff
+
+- [Open the four-bar studio](http://127.0.0.1:4173/). Leave the loopback preview serving this release. Use `npm start` from the root if stopped. [Quick start and hosting](README.md), [system boundaries](ARCHITECTURE.md), [experiment](BENCHMARKS.md), [case study](AI-SHIP-LAB.md).
+- `PROFILE=600 EVIDENCE=.tools/recheck npx playwright test tests/profile.spec.js --project=chromium` reproduces the [600-second check](evidence/M6/live/README.md). Chrome averaged 59.99 fps. No accumulated scheduling error. Worst of 200 observed highlights was 29.7 ms from the latency-adjusted audio clock. The separate PCM render had no clipped samples.
+- [Teaching exercise](release/hold-and-resolve.json) and [six recipient checks](evidence/M6/student.json) reproduced exactly via `EXAMPLE_DIR=.tools/recheck node scripts/exercise.mjs`. Updated scripts/capture.mjs and [recording](evidence/M6/demo.mp4). Verified playback of both passes, six transitions, audio continuity, and an error-free FFmpeg decode.
+- The [release index](evidence/M6/README.md) separates software results from hardware checks. Recheck with `npm test`, `shasum -a 256 -c evidence/M6/live/artifacts.sha256` and `(cd release && shasum -a 256 -c SHA256SUMS)`. The separate handoff row in the [ledger](evidence/tables.md) covers writing and final verification after the M6 build cutoff. The local M6 tag contains the release. No open software blocker.
+- Next run the [first-minute field trial](ROADMAP.md) with a guitarist and input disabled. Physical iPad, assistive technology, microphone and acoustic measurements remain untested. No publication, push or physical microphone activation.

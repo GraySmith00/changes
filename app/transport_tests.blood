@@ -99,3 +99,150 @@ test "guide restriction filters recommendations and persists" {
     assert s.path.is_empty()
     assert cue(s).contains("third")
 }
+
+test "irregular scheduler windows at 137 BPM include every click once" {
+    for m in 0..4 {
+        let s = initial("")
+        let c = web.Cmds.new<Msg>()
+        s.setup.count = 2
+        s.setup.bpm = 137
+        s.setup.meter = m
+        s.chart = parse_chart("| Dm7 G7 | Cmaj7 | Cmaj7 |",m)
+        refresh(mut s)
+        play(mut s,mut c)
+        launch(mut s,13.509)
+        let start = s.clock.launch
+        let limit = start+600.0
+        let steps = [0.341f64,0.071,0.147,0.299]
+        let step = 0u64
+        let click = 0u64
+        while s.clock.until < limit {
+            let edge = std.num.min(limit,s.clock.until+steps[step%4])
+            let batch = window(s,edge)
+            for e in batch {
+                if e.part!=3 { continue }
+                assert close_to(e.t-start,click.to_f64()*60.0/137.0)
+                click+=1
+            }
+            step+=1
+            s.clock.until = edge
+        }
+        assert click==1370
+    }
+}
+
+test "live score edits preserve time, generation, and unaffected parts" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    let initial = s.clock.origin
+    let gen = s.clock.generation
+    pump(mut s,initial+0.6,mut c)
+    let _ = frame(mut s,initial+0.6,mut c)
+    let plain = s.score.clone()
+    let _ = on(mut s,.Toggle(2),"",mut c)
+    assert changed_channels(plain,s.score)==16
+    let with_demo = s.score.clone()
+    let _ = on(mut s,.Line(2),"",mut c)
+    assert changed_channels(with_demo,s.score)==16
+    let switched = s.score.clone()
+    let _ = on(mut s,.Toggle(1),"",mut c)
+    assert changed_channels(switched,s.score)==8
+    assert s.clock.origin==initial && s.clock.generation==gen && !s.clock.waiting
+    let now = initial+24.05
+    pump(mut s,now,mut c)
+    let _ = frame(mut s,now,mut c)
+    assert s.clock.loops==2
+    tempo(mut s,113,mut c)
+    let end = timestamp(s.clock,48.0)
+    let _ = on(mut s,.Toggle(6),"",mut c)
+    assert close_to(timestamp(s.clock,16.0),end)
+    assert s.clock.loops==0 && s.clock.generation==gen
+    let _ = frame(mut s,end+0.01,mut c)
+    assert s.clock.phase==.Stopped
+}
+
+test "all selected loops preserve chart order across split bars and the return" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    s.draft = "| Dm7 G7 | Cmaj7 | Am7 D7 | G7 |"
+    let _ = on(mut s,.Apply,"",mut c)
+    s.setup.count = 0
+    s.setup.demo = true
+    for first in 0..6 {
+        for last in 0..6 {
+            s.loop_from = first
+            s.loop_to = last
+            band_toggle(mut s,52,mut c)
+            assert s.first==first && s.last==last && s.index==first
+            assert !s.path.is_empty()
+            let restored = initial(std.json.encode(document(s)))
+            assert restored.first==first && restored.last==last && restored.index==first
+            play(mut s,mut c)
+            launch(mut s,0.0)
+            let pulse = 0u64
+            let i = first
+            while true {
+                assert selected(s,i)
+                assert relative_pulse(s,i)==pulse
+                let t = timestamp(s.clock,pulse.to_f64()/840.0)
+                let _ = frame(mut s,t+0.000001,mut c)
+                assert s.index==i
+                assert after_index(s,preceding(s))==i
+                assert before_index(s,following(s))==i
+                pulse+=s.chart.segments[i].length
+                if i==last { break }
+                i=(i+1)%6
+            }
+            assert pulse==loop_pulses(s)
+            for note in s.score {
+                assert note.pulse<pulse
+                if note.part==4 { assert note.pulse+note.duration<=pulse }
+            }
+            let _ = frame(mut s,timestamp(s.clock,loop_beats(s))+0.000001,mut c)
+            assert s.index==first && s.clock.loops==1
+            silence(mut s,.Stopped,mut c)
+        }
+    }
+}
+
+test "isolating the final transition includes the return and measured targets" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    seek(mut s,3,mut c)
+    let _ = on(mut s,.Isolate(2),"",mut c)
+    assert s.first==3 && s.last==0
+    assert target_name(s,3)=="E" && target_name(s,0)=="F"
+    assert preceding(s)==0 && following(s)==0
+    s.ear.status = 2
+    s.ear.assess = true
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    assert loop_beats(s)==8.0
+    assert measure(mut s,s.clock.origin+0.35)
+    assert s.ear.cursor==0 && s.ear.cycle==0
+    assert measure(mut s,s.clock.origin+3.35)
+    assert s.ear.cursor==3 && s.ear.cycle==1
+    assert s.ear.result.excluded==2
+}
+
+test "changing meter preserves relative split durations or keeps the last good chart" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    s.draft = "| Dm7:3 G7:1 | Cmaj7 |"
+    let _ = on(mut s,.Apply,"",mut c)
+    for m in [1u64,2,3,0] {
+        let _ = on(mut s,.Field(8),"$m",mut c)
+        assert s.setup.meter==m
+        assert s.chart.segments[0].length==3*beats(m)*PPQ/4
+        assert s.chart.segments[1].length==beats(m)*PPQ/4
+        assert chart_text(parse_chart(s.setup.text,m))==s.setup.text
+        assert valid_setup(s.setup)
+    }
+    s.draft = "| Dm7:1/8 G7:31/8 | C |"
+    let _ = on(mut s,.Apply,"",mut c)
+    let _ = on(mut s,.Field(8),"2",mut c)
+    assert s.setup.meter==0 && s.chart.segments[0].length==105
+    assert s.notice.contains("Bar 1")
+}

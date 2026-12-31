@@ -1,0 +1,103 @@
+namespace changes
+
+@derive(Copy,Show)
+pub struct Estimate {
+    pub hz: f64 = 0.0f64
+    pub confidence: f64 = 0.0f64
+    pub rms: f64 = 0.0f64
+    pub recent: f64 = 0.0f64
+}
+
+// Local monophonic YIN. A short box filter reduces the sampling rate to
+// 16–24 kHz. Compare equal-size windows so large lags don't win by default.
+// The last 12 ms have a separate envelope for articulation detection.
+pub fn yin(samples: [f32], rate: u64) -> Estimate {
+    if rate<8000 || rate>192000 || samples.len()>32768 || samples.len()*1000<rate*50 { return Estimate {} }
+    let step = std.num.max(1u64,rate/16000)
+    let fs = rate.to_f64()/step.to_f64()
+    let n = samples.len()/step
+    let low = std.num.max(2u64,(fs/1550.0).to_u64())
+    let high = (fs/57.0).to_u64()+2
+    let size = n-high
+    let recent_size = rate*12/1000/step
+    let signal = Vec.filled(n,0.0f64)
+    let energy = 0.0f64
+    let sum = 0.0f64
+    let recent = 0.0f64
+    for i in 0..n {
+        let sample = 0.0f64
+        for j in 0..step { sample += samples[i*step+j].to_f64() }
+        sample = sample/step.to_f64()
+        if !std.f64.is_finite(sample) { return Estimate {} }
+        signal[i] = sample
+        sum += sample
+        energy += sample*sample
+        if i+recent_size>=n { recent += sample*sample }
+    }
+    let mean = sum/n.to_f64()
+    let level = std.f64.sqrt(std.num.max(0.0,energy/n.to_f64()-mean*mean))
+    let e = Estimate { rms: level, recent: std.f64.sqrt(recent/recent_size.to_f64()) }
+    if level<0.0025 { return e }
+    let difference = Vec.filled(high+1,0.0f64)
+    let norm = Vec.filled(high+1,1.0f64)
+    let cumulative = 0.0f64
+    let best = 0u64
+    for lag in 1..=high {
+        let delta = 0.0f64
+        for i in 0..size {
+            let d = signal[i]-signal[i+lag]
+            delta += d*d
+        }
+        difference[lag] = delta
+        cumulative += delta
+        if cumulative<=0.000000001 { continue }
+        norm[lag] = delta*lag.to_f64()/cumulative
+        if lag>low+1 && norm[lag-1]<norm[lag-2] && norm[lag-1]<=norm[lag] {
+            // Compare interpolated valley depths, not integer sample values.
+            // A high note may have a half-sample error at its true period
+            // but land exactly on a sample at twice that period.
+            let left = difference[lag-2]
+            let mid = difference[lag-1]
+            let slope = left-delta
+            let curve = left+delta-2.0*mid
+            if curve>0.000000001 && mid>0.000000001 {
+                norm[lag-1] *= std.num.clamp(1.0-slope*slope/(8.0*curve*mid),0.0,1.0)
+            }
+            if norm[lag-1]>=0.17 { continue }
+            if best==0 { best = lag-1 }
+            // A weak fundamental with a loud second partial may have a
+            // plausible half period. Prefer a much deeper next minimum.
+            else if norm[best]>0.028 && norm[lag-1]<norm[best]*0.24 { best = lag-1; break }
+            if norm[best]<=0.028 { break }
+        }
+        if best>0 && lag>best*2+2 { break }
+    }
+    if best==0 { return e }
+    let a = difference[best-1]
+    let b = difference[best]
+    let c = difference[best+1]
+    let curvature = a+c-2.0*b
+    if curvature<0.000000001 { return e }
+    let period = best.to_f64()+std.num.clamp((a-c)/(2.0*curvature),-0.5,0.5)
+    let hz = fs/period
+    if hz<58.0 || hz>1500.0 { return e }
+    e.hz = hz
+    e.confidence = std.num.clamp(1.0-norm[best],0.0,1.0)
+    e
+}
+
+pub fn midi_value(hz: f64, reference: u64) -> f64 {
+    if hz<=0.0 || reference==0 { return 0.0 }
+    69.0+12.0*std.f64.log2(hz/reference.to_f64())
+}
+
+@export("bw_detect")
+pub fn bw_detect(samples: [f32], rate: u32, mut out: [f64]) -> u32 {
+    if out.len()<4 { return 0u32 }
+    let e = yin(samples,rate.to_u64())
+    out[0] = e.hz
+    out[1] = e.confidence
+    out[2] = e.rms
+    out[3] = e.recent
+    if e.hz>0.0 { 1u32 } else { 0u32 }
+}

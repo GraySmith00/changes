@@ -1,0 +1,78 @@
+# Changes
+
+[Open the local studio](http://127.0.0.1:4173/) · [Start the four-bar exercise](http://127.0.0.1:4173/?v=1&p=major251&key=C&bpm=80&mode=guides&line=1) · [Watch both lines](evidence/M6/demo.mp4) · [Download the static build](release/changes-static.zip)
+
+Changes is a guitar practice studio written in Blood and compiled to WebAssembly. It starts in C major at 80 BPM, with a standard 22-fret guitar. Everything needed for manual practice runs locally. No login, installation or microphone is needed.
+
+## Put a finger on the B string
+
+Press **Play** or **Space**. Count four clicks. Follow the green ring once around the chart.
+
+| | Dm7 | G7 | Cmaj7 | Cmaj7 |
+| --- | --- | --- | --- | --- |
+| Line 1 · B string, number 2 | F · fret 6 | hold F | E · fret 5 | hold E |
+| Its job in the chord | minor third | minor seventh | major third | major third |
+| Line 2 · G string, number 3 | C · fret 5 | B · fret 4 | hold B | hold B |
+
+Keep F ringing when the bass moves to G. It becomes the seventh of G7. Move down one fret when Cmaj7 arrives. Use **Demo** to hear it, turn Demo off, then try **Line 2**. Press **H** and play from memory. Use **Reflect** to record your own assessment. One trip around takes 12 seconds after the count-in.
+
+For a slower pass, download [Hold and resolve](release/hold-and-resolve.json) and open **Share → Import JSON**. It uses 60 BPM, frets 5–9, thirds and sevenths only, with markers fading after two loops. Importing changes your active setup. Export a backup first if you want to restore it later.
+
+![The opening studio with the B-string F marked](evidence/M6/studio-1440.png)
+
+## Practice
+
+- Tap a bar to seek. Select G7, then **Playback → Current and next chord** to repeat the resolution. The sliders icon opens Playback on a small screen. Change tempo, tap a beat, try half speed or add a tempo ramp. Compound meters count dotted quarters.
+- Tap a note to listen. Focus, hover or hold it for details. **Settings → Voice leading** has nearest-tone strategies, string sets, CAGED positions and scoring weights. Select a nearest strategy and tap a fret to anchor the line. The range control sets the exact window, tuning, capo, handedness and fret spacing.
+- **Exercises** contains twelve short drills. **Progressions** previews 36 charts in all twelve keys. The pencil opens the editor. Enter `| Dm7 G7 | Cmaj7 |` or use explicit beat lengths like `| Dm7:3 G7:1 | Cmaj7 |`. Every duration within a marked measure must be present. Use **Explorer** to hear a chord and inspect its spelling or a suggested scale.
+- **Share** creates a temporary exercise link. A link from this preview works on this computer. For another computer, send the exercise JSON or use a reachable static host. Share links include the exercise title and setup. They exclude practice history, input information and audio. **My setup** returns to the personal session. Large exercises use JSON.
+- Wait for **Ready offline** in Settings before disconnecting. Open the same site again to practice offline. Stop playback and close other Changes tabs to accept an update. Settings also has local backup, restore and reset. Back up before clearing site data or switching origins.
+- Optional **Guitar input** requires permission each session. Wear headphones, pick a single clean note and use the six-click delay estimate. Uncertain changes are excluded. A detected pitch can have several fingerings. Manual practice stays available with input disabled. Real instrument and iPad tests are outstanding.
+
+| Keys | Action |
+| --- | --- |
+| Space · Enter · ← / → | Play or pause · restart · previous or next chord |
+| ↑ / ↓ · T · M · L | Adjust tempo · tap tempo · click · loop |
+| F · H · N · V | Focus · hide notes · preview next tones · voice-leading line |
+| Esc | Close a panel or leave focus view |
+| Arrows on the neck · Enter | Move by string or fret · audition |
+
+## Run the checked-in build
+
+From the project root, run one command, then visit [127.0.0.1:4173](http://127.0.0.1:4173/). The handoff preview is already running.
+
+```sh
+python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
+```
+
+`npm start` runs the same server. Use HTTP on loopback or HTTPS. Opening the HTML as a local file bypasses the module and offline serving requirements. The ZIP extracts to the same 21 files at its root. Verify it with `(cd release && shasum -a 256 -c SHA256SUMS)`.
+
+## Build and verify
+
+The [tested toolchain](evidence/M0/setup.md) uses macOS arm64, Python 3.12, Git, curl, Node 22, npm 10, a Wasm-capable LLVM Clang 21 and wasm-ld 21. On the tested Apple Silicon Tahoe machine with Homebrew LLVM 21 and zstd in /opt/homebrew, `sh scripts/lld-mac.sh` supplies the local linker if needed. Elsewhere provide compatible tools on PATH or use `BLOOD_CC` and `BLOOD_WASM_LD`. Other build hosts remain untested.
+
+```sh
+sh scripts/setup.sh
+. scripts/env.sh
+npm ci --no-audit --no-fund
+npx playwright install firefox webkit
+npm test
+sh scripts/clean.sh
+npm run package
+```
+
+Setup downloads pinned sources and compiler locally. Only the test suite uses npm dependencies. The Chromium project uses an installed Google Chrome. The test server reuses port 4173, so ensure it serves this checkout. Use `npm run build` for routine rebuilds. After rebuilding, a previously cached tab may need **Settings → Update and reload**. The [verification guide](evidence/M6/README.md) includes clean reinstall, 600-second profiling and capture commands.
+
+## Static hosting
+
+Keep the directory intact, with `index.html` at its root. The same files work under a slash-terminated subpath like `/guitar/`. Serve `.wasm` as `application/wasm` and keep the service worker updateable. Preserve the query on refresh. No rewrite rules, server functions or API keys are needed.
+
+For a future Vercel preview, unzip the static package into an empty directory. In that directory, inspect `vercel deploy --dry --json` and check that only the static files are selected. Once authorized to publish, use `vercel deploy`, choose **Other**, leave the build command empty and serve the directory root. Check the Wasm content type, a shared link refresh and the offline indicator on the resulting HTTPS origin. See [Vercel build configuration](https://vercel.com/docs/builds/configure-a-build) and the [deploy CLI](https://vercel.com/docs/cli/deploy). No deployment was made.
+
+## Engineering record
+
+[Architecture](ARCHITECTURE.md) · [Blood notes](BLOOD_NOTES.md) · [Milestones](CHECKPOINT.md) · [Benchmarks](BENCHMARKS.md) · [AI Ship Lab](AI-SHIP-LAB.md) · [Field validation](ROADMAP.md) · [Original brief](Changes-Codex-PRD.md)
+
+The local handoff also includes a source bundle with the milestone tags. To inspect a separate copy, run `git clone release/changes-source.bundle ../changes-review` from the project root. To recreate the bundle from the completed repository, run `git bundle create release/changes-source.bundle HEAD main --tags`. Only the static ZIP is intended for hosting.
+
+Bundled notices cover the [Blood web runtime](dist/BLOOD-WEB-LICENSE.txt) and [Unicode data](dist/UNICODE-LICENSE.txt).

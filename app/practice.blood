@@ -39,7 +39,10 @@ pub fn practice_field(mut s: State, id: u64, n: u64, raw: str, mut c: web.Cmds<M
         27 => a.study.common_weight = std.num.min(n,100u64),
         28 => a.study.seed = std.num.min(n,2147483646u64),
         29 => a.reference = std.num.clamp(n,400u64,480u64),
-        30 => a.line = std.num.min(n+1,4u64),
+        30 => {
+            a.line = if n==4 { 3 } else { std.num.min(n+1,4u64) }
+            if n==2 || n==4 { a.guides_only = n==4 }
+        },
         31 => {
             let width = if n==1 { 4u64 } else if n==2 { 5u64 } else { nfrets+1 }
             let center = if !s.path.is_empty() { s.path[s.index].fret } else { a.neck.lo }
@@ -62,7 +65,7 @@ pub fn practice_toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
         11 => { s.setup.study.common = !s.setup.study.common; return },
         12 => s.setup.study.repeat = !s.setup.study.repeat,
         13 => s.alternate = !s.alternate,
-        14 => { s.reveal = !s.reveal; s.hidden = false; return },
+        14 => { s.reveal = !s.reveal; return },
         15 => {
             let key = (s.setup.key+1+seeded(mut s.setup)%11)%12
             change_key(mut s,key,mut c)
@@ -85,7 +88,7 @@ pub fn practice_toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
             s.alternate = false
             s.picked = .None
         },
-        18 => { s.hidden = true; s.panel = 0; return },
+        18 => { s.hidden = true; s.reveal = false; s.panel = 0; return },
         19 => { s.picked = .None; s.alternate = false },
         _ => {
             if id>=21 && id<=26 { s.setup.neck.strings ^= 1u64 << (id-21).to_u8() }
@@ -114,7 +117,7 @@ pub fn study_steps(s: State, mut v: web.View<Msg>) {
 
 pub fn lesson_details(s: State, mut v: web.View<Msg>) {
     let lesson = LESSONS[s.lesson-1]
-    button(mut v,"plain","back","All exercises","",.Open(5))
+    button(mut v, "plain", "back", .Open(5), "All exercises", "")
     v.h3 { v => v.text(lesson.name) }
     v.p { v => v.text("C major · ${lesson.tempo} BPM · ${lesson.minutes} minutes") }
     span(mut v,"example",lesson.text)
@@ -127,7 +130,7 @@ pub fn lesson_details(s: State, mut v: web.View<Msg>) {
     v.p { v => v.text(lesson.easy) }
     v.h3 { v => v.text("Challenge") }
     v.p { v => v.text(lesson.hard) }
-    button(mut v,"primary","studio","Start exercise","",.StartLesson)
+    button(mut v, "primary", "studio", .StartLesson, "Start exercise", "")
     v.p { v => v.class("hint"); v.text("Use Demo to hear the line with playback. Reveal shows the answer. Rate your own playing under Reflect.") }
 }
 
@@ -143,8 +146,9 @@ pub fn feedback_panel(s: State, mut v: web.View<Msg>) {
         v.p { v => v.text(lesson.hard) }
     } else { v.p { v => v.text("Could you hear the next chord and land on your target without looking?") } }
     let changes: Vec<str> = []
-    for i in s.first..=s.last {
-        let to = if i==s.last { s.first } else { i+1 }
+    let indices = selection(s.chart,s.first,s.last)
+    for i in indices {
+        let to = after_index(s,i)
         changes.push("${symbol(s.chart.segments[i].chord)} → ${symbol(s.chart.segments[to].chord)}")
     }
     v.div { v =>
@@ -154,16 +158,16 @@ pub fn feedback_panel(s: State, mut v: web.View<Msg>) {
             v.aria_label("Transition")
             v.attr("name","transition")
             v.on_change(.Field(45))
-            for i in 0..changes.len() { option(mut v,i+s.first,changes[i],s.journal.flagged) }
+            for i in 0..changes.len() { option(mut v,indices[i],changes[i],s.journal.flagged) }
             v.value_prop("${s.journal.flagged}")
         }
     }
     v.h3 { v => v.text("How did it feel?") }
     v.p { v => v.text("Only you mark a drill complete.") }
-    button(mut v,"row","","Still working","",.Rate(1))
-    button(mut v,"row","","Comfortable with hints","",.Rate(2))
-    button(mut v,"row","check","Confident · mark complete","",.Rate(3))
-    button(mut v,"primary","blind","Try it from memory","",.Toggle(18))
+    button(mut v, "row", "", .Rate(1), "Still working", "")
+    button(mut v, "row", "", .Rate(2), "Comfortable with hints", "")
+    button(mut v, "row", "check", .Rate(3), "Confident · mark complete", "")
+    button(mut v, "primary", "blind", .Toggle(18), "Try it from memory", "")
 }
 
 pub fn constraints(s: State, mut v: web.View<Msg>) {
@@ -174,10 +178,10 @@ pub fn constraints(s: State, mut v: web.View<Msg>) {
     v.p { v => v.text(explanation(s)) }
     v.div { v =>
         v.class("stack")
-        for i in s.first..=s.last {
+        for i in selection(s.chart,s.first,s.last) {
             if !s.path.is_empty() {
                 let p = s.path[i]
-                button(mut v,"soft","","${target_name(s,i)} · ${p.string}/${p.fret}","Change ${i+1}, string ${p.string}, fret ${p.fret}",.Seek(i))
+                button(mut v, "soft", "", .Seek(i), "${target_name(s,i)} · ${p.string}/${p.fret}", "Change ${i+1}, string ${p.string}, fret ${p.fret}")
             }
         }
     }
@@ -186,53 +190,55 @@ pub fn constraints(s: State, mut v: web.View<Msg>) {
     }
     if s.alternate && !s.reason.is_empty() && !s.path.is_empty() { v.p { v => v.text(s.reason) } }
     switcher(mut v,"Alternative route",s.alternate,.Toggle(13))
-    if s.picked.is_some() { button(mut v,"row","","Clear anchor","",.Toggle(19)) }
-    labeled(mut v,30,"Strategy",MODES,a.line-1)
+    if s.picked.is_some() { button(mut v, "row", "", .Toggle(19), "Clear anchor", "") }
+    labeled(mut v,30,"Strategy",MODES,strategy(a))
+    switcher(mut v,"Thirds and sevenths only",a.guides_only,.Toggle(9))
     labeled(mut v,19,"Direction",["Either","Rising","Falling"],x.motion)
     switcher(mut v,"Allow repeated pitches",x.repeat,.Toggle(12))
-    row_number(mut v,20,"Max jump in semitones",x.leap,0,107)
+    row_number(mut v,s.edit,20,"Max jump in semitones",x.leap,0,107)
     v.h3 { v => v.text("Intervals") }
     v.div { v =>
         v.class("stack")
-        for i in 0..8 { button(mut v,"soft${active(on_string(x.roles,i+1))}","",ROLE_NAMES[i],"",.Toggle(30+i)) }
+        for i in 0..8 { button(mut v, "soft${active(on_string(x.roles,i+1))}", "", .Toggle(30+i), ROLE_NAMES[i], "") }
     }
     strings_panel(n,mut v)
-    button(mut v,"row","","Reset constraints","",.Toggle(17))
-    button(mut v,"row","mixer","Scoring weights","",.Open(9))
+    button(mut v, "row", "", .Toggle(17), "Reset constraints", "")
+    button(mut v, "row", "mixer", .Open(9), "Scoring weights", "")
     v.h3 { v => v.text("Vary the drill") }
-    row_number(mut v,28,"Random seed",x.seed,0,2147483646)
-    button(mut v,"row","","Next seeded key","",.Toggle(15))
-    button(mut v,"row","","Rotate five-fret position","",.Toggle(16))
+    row_number(mut v,s.edit,28,"Random seed",x.seed,0,2147483646)
+    button(mut v, "row", "", .Toggle(15), "Next seeded key", "")
+    button(mut v, "row", "", .Toggle(16), "Rotate five-fret position", "")
 }
 
 pub fn strings_panel(n: Neck, mut v: web.View<Msg>) {
     v.h3 { v => v.text("Strings · high to low") }
     v.div { v =>
         v.class("stack")
-        for i in 1..=6 { button(mut v,"soft${active(on_string(n.strings,i))}","","$i","String $i",.Toggle(20+i)) }
+        for i in 1..=6 { button(mut v, "soft${active(on_string(n.strings,i))}", "", .Toggle(20+i), "$i", "String $i") }
     }
     labeled(mut v,10,"CAGED",CAGED,n.caged)
     let diff = n.hi-n.lo
     labeled(mut v,31,"Window",["Full","4 frets","5 frets"],if diff==3 { 1 } else if diff==4 { 2 } else { 0 })
-    v.p { v => v.class("hint"); v.text("CAGED uses five-fret regions around the key’s open shapes, repeated by octave. Shapes are approximate outside standard tuning.") }
+    v.p { v => v.class("hint"); v.text("CAGED limits targets to a five-fret region repeated by octave. In full assistance, squares trace the key triad. Retuning or a minor third may leave a partial shape.") }
 }
 
-pub fn row_number(mut v: web.View<Msg>, id: u64, label: str, value: u64, low: u64, high: u64) {
+pub fn row_number(mut v: web.View<Msg>, edit: EditBuffer, id: u64, label: str, value: u64, low: u64, high: u64) {
     v.label { v =>
         v.class("row")
         v.text(label)
-        number(mut v,id,label,value,low,high)
+        number(mut v,edit,id,label,value,low,high)
     }
 }
 
-pub fn weights(x: Study, mut v: web.View<Msg>) {
-    button(mut v,"plain","back","Voice leading","",.Open(8))
+pub fn weights(s: State, mut v: web.View<Msg>) {
+    let x = s.setup.study
+    button(mut v, "plain", "back", .Open(8), "Voice leading", "")
     v.p { v => v.text("Higher values increase the cost of a move or the preference for a particular tone. Zero removes the influence.") }
-    row_number(mut v,21,"Pitch distance",x.pitch_weight,0,100)
-    row_number(mut v,22,"Fret travel",x.fret_weight,0,100)
-    row_number(mut v,23,"String crossing",x.cross_weight,0,100)
-    row_number(mut v,24,"Hand shift beyond 3 frets",x.shift_weight,0,100)
-    row_number(mut v,25,"Guide tones",x.guide_weight,0,100)
-    row_number(mut v,26,"V–I resolution",x.resolve_weight,0,100)
-    row_number(mut v,27,"Shared pitch",x.common_weight,0,100)
+    row_number(mut v,s.edit,21,"Pitch distance",x.pitch_weight,0,100)
+    row_number(mut v,s.edit,22,"Fret travel",x.fret_weight,0,100)
+    row_number(mut v,s.edit,23,"String crossing",x.cross_weight,0,100)
+    row_number(mut v,s.edit,24,"Hand shift beyond 3 frets",x.shift_weight,0,100)
+    row_number(mut v,s.edit,25,"Guide tones",x.guide_weight,0,100)
+    row_number(mut v,s.edit,26,"V–I resolution",x.resolve_weight,0,100)
+    row_number(mut v,s.edit,27,"Shared pitch",x.common_weight,0,100)
 }

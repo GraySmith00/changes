@@ -41,6 +41,7 @@ pub enum Msg {
     Seek(u64)
     Line(u64)
     Select(u64,u64)
+    Editing(u64)
     Field(u64)
     Toggle(u64)
     Tempo(i64)
@@ -52,13 +53,21 @@ pub enum Msg {
     Lesson(u64)
     StartLesson
     Rate(u64)
+    Input(InputAction)
     Local(LocalAction)
     Listen(u64)
     ShowScale
 }
 
+pub struct EditBuffer {
+    pub id: u64 = 0
+    pub value: str = ""
+}
+
 pub struct State {
+    pub edit: EditBuffer = EditBuffer {}
     pub setup: Setup
+    pub ear: Listener = Listener {}
     pub journal: Journal = Journal {}
     pub book: Library = Library {}
     pub chart: Chart
@@ -95,12 +104,18 @@ pub fn initial(raw: str) -> State {
     let first = 0u64
     let last = 128u64
     let notice = ""
+    let anchor: Option<Position> = .None
+    let anchor_at = 0u64
+    let alternate = false
     if raw.len()>0 {
         notice = "Saved setup could not be read. Using the default lesson. Restore a backup in Settings."
         if validated(raw) is .Some(d) {
             a = d.setup.clone()
             first = d.first
             last = d.last
+            anchor = d.anchor
+            anchor_at = d.anchor_at
+            alternate = d.alternate
             notice = ""
         } else if raw.len()<=32768 && raw.contains("\"text\"") && !raw.contains("\"v\"") {
             // Pre-release settings were the unwrapped Setup, without loop bounds.
@@ -110,7 +125,7 @@ pub fn initial(raw: str) -> State {
     }
     let chart = parse_chart(a.text,a.meter)
     last = std.num.min(last,chart.segments.len()-1)
-    let s = State { setup: move a, chart: move chart, first, last, index: first, notice: move notice }
+    let s = State { setup: move a, chart: move chart, first, last, index: first, picked: anchor, anchor_at, alternate, notice: move notice }
     s.clock.beat = s.chart.segments[first].start/PPQ%beats(s.setup.meter)
     refresh(mut s)
     s
@@ -127,13 +142,30 @@ pub fn refresh(mut s: State) {
 
 pub fn current(s: State) -> u64 { s.index }
 
-pub fn following(s: State) -> u64 {
-    if s.index>=s.last { s.first } else { s.index+1 }
+// A selection is a contiguous run in the circular form. Timeline, edit
+// and sharing indices always refer to the original (unrotated) chart.
+pub fn selected(s: State, i: u64) -> bool {
+    if i>=s.chart.segments.len() { return false }
+    if s.first>s.last { i>=s.first || i<=s.last } else { i>=s.first && i<=s.last }
 }
 
-pub fn preceding(s: State) -> u64 {
-    if s.index<=s.first { s.last } else { s.index-1 }
+pub fn after_index(s: State, i: u64) -> u64 {
+    if i==s.last { s.first } else { (i+1)%s.chart.segments.len() }
 }
+
+pub fn before_index(s: State, i: u64) -> u64 {
+    if i==s.first { s.last } else { (i+s.chart.segments.len()-1)%s.chart.segments.len() }
+}
+
+pub fn following(s: State) -> u64 { after_index(s,s.index) }
+pub fn preceding(s: State) -> u64 { before_index(s,s.index) }
+
+pub fn relative_pulse(s: State, i: u64) -> u64 {
+    let full = chart_pulses(s.chart)
+    (s.chart.segments[i].start+full-s.chart.segments[s.first].start)%full
+}
+
+pub fn loop_pulses(s: State) -> u64 { relative_pulse(s,s.last)+s.chart.segments[s.last].length }
 
 pub fn line_name(a: Setup) -> str {
     match a.line { 1 => "Line 1", 2 => "Line 2", _ => "Nearest" }
@@ -147,7 +179,7 @@ pub fn target_name(s: State, i: u64) -> str {
 }
 
 pub fn default_line(s: State) -> bool {
-    s.first==0 && s.last==3 && s.setup.preset=="major251" && s.setup.key==0 && s.path.len()==4 && s.setup.neck.tuning==0 &&
+    s.first==0 && s.last==3 && s.setup.preset=="major251" && chart_text(s.chart)==STANDARD_CHART && s.setup.key==0 && s.path.len()==4 && s.setup.neck.tuning==0 &&
     s.setup.neck.capo==0 && s.setup.line<=2 && s.path[0].string==s.setup.line+1 &&
     s.path[1].string==s.path[0].string && s.path[2].string==s.path[0].string &&
     s.path[0].fret==7-s.setup.line && s.path[2].fret==6-s.setup.line

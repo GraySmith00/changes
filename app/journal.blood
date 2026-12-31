@@ -39,6 +39,7 @@ pub struct Journal {
     pub open: bool = false
     pub accounted: u64 = 0
     pub written: u64 = 0
+    pub measured_dirty: bool = false
     pub flagged: u64 = 0
     pub pending: Option<Backup> = .None
     pub storage: bool = true
@@ -119,8 +120,8 @@ pub fn record_session(mut s: State, rating: u64) {
     s.journal.log.entries[i].bpm = s.setup.bpm
     s.journal.log.entries[i].aid = assistance(s)
     if rating!=0 {
-        let from = std.num.clamp(s.journal.flagged,s.first,s.last)
-        let to = if from==s.last { s.first } else { from+1 }
+        let from = if selected(s,s.journal.flagged) { s.journal.flagged } else { s.first }
+        let to = after_index(s,from)
         let pair = "${symbol(s.chart.segments[from].chord)} → ${symbol(s.chart.segments[to].chord)}"
         s.journal.log.entries[i].rating = rating
         s.journal.log.entries[i].transition = move pair
@@ -129,12 +130,13 @@ pub fn record_session(mut s: State, rating: u64) {
 
 pub fn save_history(mut s: State, mut c: web.Cmds<Msg>) {
     s.journal.written = s.journal.accounted
+    s.journal.measured_dirty = false
     if s.journal.storage { c.port("app","history ${std.json.encode(s.journal.log)}") }
 }
 
 pub fn checkpoint(mut s: State, mut c: web.Cmds<Msg>) {
     record_session(mut s,0)
-    if s.journal.written!=s.journal.accounted { save_history(mut s,mut c) }
+    if s.journal.measured_dirty || s.journal.written!=s.journal.accounted { save_history(mut s,mut c) }
 }
 
 pub fn local_message(mut s: State, id: u32, raw: str, mut c: web.Cmds<Msg>) {

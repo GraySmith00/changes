@@ -72,7 +72,7 @@ pub fn prefix(raw: str) -> Option<(Pitch, u64)> {
     let end: u64 = 1
     let pc = NATURALS[letter]
     if raw.len()>1 && (raw.byte(1)=='b' || raw.byte(1)=='#') {
-        while end<raw.len() && end<3 && raw.byte(end)==raw.byte(1) {
+        while end<raw.len() && end<7 && raw.byte(end)==raw.byte(1) {
             pc = (pc + if raw.byte(1)=='b' { 11u64 } else { 1 })%12
             end += 1
         }

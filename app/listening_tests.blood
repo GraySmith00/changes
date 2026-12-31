@@ -1,0 +1,91 @@
+namespace changes
+
+priv fn reading(time: f64, midi: u64, rms: f64, confidence: f64) -> Reading {
+    Reading { end: time+0.04, half: 0.04, hz: if midi>0 { frequency(midi,440) } else { 0.0 },
+        confidence, rms, recent: rms }
+}
+
+test "separate stable pitches, repeated attacks, uncertain frames and legato" {
+    let ear = Listener {}
+    assert cluster(mut ear,reading(1.0,65,0.10,0.99)).is_none()
+    let obs = cluster(mut ear,reading(1.02,65,0.10,0.99))
+    assert obs is .Some(x) && x.midi==65 && x.attack
+    for n in 2..14 { let _ = cluster(mut ear,reading(1.0+n.to_f64()*0.02,65,0.11,0.99)) }
+    assert cluster(mut ear,reading(1.28,64,0.10,0.99)).is_none()
+    let legato = cluster(mut ear,reading(1.30,64,0.10,0.99))
+    assert legato is .Some(y) && y.midi==64 && !y.attack
+    assert cluster(mut ear,reading(1.32,0,0.0001,0.0)).is_none()
+    assert cluster(mut ear,reading(1.34,64,0.14,0.99)).is_none()
+    assert cluster(mut ear,reading(1.36,64,0.14,0.99)) is .Some(z) && z.attack && z.onset>1.33
+    assert cluster(mut ear,reading(1.38,64,0.12,0.45)).is_none()
+}
+
+test "one vote per change, a held F, the resolution to E, missing input and restart" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    s.ear.status = 2
+    s.ear.assess = true
+    local_message(mut s,0u32,std.json.encode(Vec.filled(28u64,20261231u64)),mut c)
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    let start = s.clock.origin
+    for tick in 0..476 {
+        let now = start+tick.to_f64()*0.02
+        let _ = frame(mut s,now,mut c)
+        let note = if tick<300 { 65u64 } else if tick<400 { 64u64 } else { 0u64 }
+        let _ = receive(mut s,reading(now,note,if note!=0 { 0.12 } else { 0.0 },0.98))
+        if tick==160 {
+            assert s.ear.result.hits==2
+            assert s.ear.result.message.contains("held")
+        }
+    }
+    assert s.ear.result.hits==3
+    assert s.ear.result.guides==3
+    assert s.ear.result.resolutions==1
+    assert s.ear.result.excluded==1
+    assert s.ear.result.misses==0
+    assert s.journal.log.entries[0].hits==3
+    assert s.journal.log.entries[0].rating==0
+    assert !measure(mut s,start+9.8)
+    seek(mut s,1,mut c)
+    assert !measure(mut s,start+30.0)
+    launch(mut s,start+10.0)
+    assert s.ear.cursor==1
+    s.setup.demo = true
+    arm(mut s)
+    assert !s.ear.armed
+    s.setup.demo = false
+    s.setup.study.level = 9
+    assert !assessment_available(s)
+}
+
+test "require attacks only on request, correct for latency and abstain on mixed evidence" {
+    let frames: Vec<Observed> = []
+    for i in 0..4 {
+        frames.push(Observed { time: 10.0+0.02*i.to_f64(), midi: 65, onset: 9.0, attack: true })
+    }
+    assert evaluate(frames,65,10.0,0.18,false).kind==.Hit
+    assert evaluate(frames,65,10.0,0.18,true).kind==.Miss
+    assert evaluate(frames,64,10.0,0.18,false).kind==.Miss
+    assert evaluate(frames,64,11.0,0.18,false).kind==.Unclear
+    frames[3].midi = 62
+    assert evaluate(frames,64,10.0,0.18,false).kind==.Unclear
+    let ear = Listener { delay_ms: 80 }
+    let _ = cluster(mut ear,reading(10.08,65,0.20,1.0))
+    let result = cluster(mut ear,reading(10.10,65,0.20,1.0))
+    assert result is .Some(hit) && close_to(hit.time,10.02)
+    let cal = Calibration { active: true,start: 1.0 }
+    for i in 0..6 {
+        calibration_peak(mut cal,1.08+0.65*i.to_f64())
+        calibration_peak(mut cal,1.11+0.65*i.to_f64())
+    }
+    assert cal.strikes==6 && cal.sum==480
+}
+
+test "a fast slur cannot claim the previous note's pick" {
+    let ear = Listener {}
+    let _ = cluster(mut ear,reading(1.0,65,0.12,0.99))
+    assert cluster(mut ear,reading(1.02,65,0.12,0.99)) is .Some(f) && f.attack
+    let _ = cluster(mut ear,reading(1.04,64,0.12,0.99))
+    assert cluster(mut ear,reading(1.06,64,0.12,0.99)) is .Some(e) && !e.attack
+}

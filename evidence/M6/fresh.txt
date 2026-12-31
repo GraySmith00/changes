@@ -1,0 +1,10 @@
+Homebrew LLD 21.1.8
+blood 0.0.28 (#43475fb3, store vintage #b6a0044a)
+Homebrew clang version 21.1.2
+Homebrew LLD 21.1.8
+added 3 packages in 490ms
+ok: built changes -> .tools/studio.wasm
+{'utc': '2026-12-31T02:41:29+00:00', 'phase': 'M6', 'args': ['build', 'changes.root', '-o', '.tools/studio.wasm', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '--opt', 'z'], 'seconds': 2.9, 'exit': 0, 'run': 'fresh-install', 'wasm': (584603, 245783), 'total': [702862, 292690]}
+ok listed=0 picked=45 executed=45 passed=45 failed=0 skipped=0 refused=0
+Reinstalled toolchain produced a byte-identical static directory.
+LOCAL_LLD=1 sh scripts/fresh.sh > .tools/final-installed 2>&1  22.75s user 5.30s system 103% cpu 27.092 total

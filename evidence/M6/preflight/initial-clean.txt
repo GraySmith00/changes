@@ -1,0 +1,7 @@
+ok: built changes -> .tools/studio.wasm
+{'utc': '2026-12-31T02:37:41+00:00', 'phase': 'M6', 'args': ['build', 'changes.root', '-o', '.tools/studio.wasm', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '--opt', 'z'], 'seconds': 1.798, 'exit': 0, 'run': 'clean', 'wasm': (583228, 245126), 'total': [701487, 292031]}
+ok: built changes -> .tools/studio.wasm
+{'utc': '2026-12-31T02:37:41+00:00', 'phase': 'M6', 'args': ['build', 'changes.root', '-o', '.tools/studio.wasm', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '--opt', 'z'], 'seconds': 0.023, 'exit': 0, 'run': 'unchanged', 'wasm': (583228, 245126), 'total': [701487, 292031]}
+ok listed=0 picked=45 executed=45 passed=45 failed=0 skipped=0 refused=0
+Byte-identical Wasm in isolated copy.
+Static directories match.

@@ -4,7 +4,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
     let a = s.setup
     let n = a.neck
     let title = match s.panel {
-        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", 10 => "Progressions", 11 => "Preview", 12 => "Share exercise", 13 => "Mixer", 14 => "Explorer", 15 => "Progress", 16 => "Settings", 17 => "Menu", 18 => "Reset local data", 19 => "Restore backup", 20 => "Keyboard shortcuts", _ => "Playback"
+        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", 10 => "Progressions", 11 => "Preview", 12 => "Share exercise", 13 => "Mixer", 14 => "Explorer", 15 => "Progress", 16 => "Settings", 17 => "Menu", 18 => "Reset local data", 19 => "Restore backup", 20 => "Keyboard shortcuts", 21 => "Guitar input", _ => "Playback"
     }
     v.div { v =>
         v.class("scrim")
@@ -18,7 +18,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
         v.aria_label(title)
         v.header { v =>
             v.h2 { v => v.text(title) }
-            button(mut v,"subtle","close","","Close",.Open(0))
+            button(mut v, "subtle", "close", .Open(0), "", "Close")
         }
         match s.panel {
             1 => editor(s,mut v),
@@ -30,9 +30,9 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
                 v.div { v =>
                     v.class("row")
                     v.text("From")
-                    number(mut v,4,"First fret",n.lo,0,n.frets-n.capo)
+                    number(mut v,s.edit,4,"First fret",n.lo,0,n.frets-n.capo)
                     v.text("To")
-                    number(mut v,5,"Last fret",n.hi,0,n.frets-n.capo)
+                    number(mut v,s.edit,5,"Last fret",n.hi,0,n.frets-n.capo)
                 }
                 strings_panel(n,mut v)
                 v.h3 { v => v.text("Instrument") }
@@ -42,7 +42,9 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
                         v.class("wide")
                         v.attr("name","custom")
                         v.aria_label("Custom tuning low to high")
-                        v.value_prop(n.custom)
+                        v.value_prop(if s.edit.id==14 { s.edit.value.clone() } else { n.custom.clone() })
+                        v.on_input(.Editing(14))
+                        v.attr("maxlength","32")
                         v.on_change(.Field(14))
                     }
                     v.p { v => v.text("Six MIDI pitches, low to high. Separate with spaces.") }
@@ -50,15 +52,15 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
                 let count = 0u64
                 for i in 0..FRETS.len() { if FRETS[i]==n.frets { count = i } }
                 labeled(mut v,12,"Frets",["12","15","17","19","21","22","24"],count)
-                row_number(mut v,13,"Capo",n.capo,0,std.num.min(n.frets-1,12u64))
-                row_number(mut v,29,"A4 in Hz",a.reference,400,480)
+                row_number(mut v,s.edit,13,"Capo",n.capo,0,std.num.min(n.frets-1,12u64))
+                row_number(mut v,s.edit,29,"A4 in Hz",a.reference,400,480)
                 switcher(mut v,"Left-handed",n.left,.Toggle(7))
                 switcher(mut v,"Proportional spacing",n.proportional,.Toggle(8))
             },
             3 => {
-                labeled(mut v,30,"Strategy",MODES,a.line-1)
+                labeled(mut v,30,"Strategy",MODES,strategy(a))
                 labeled(mut v,15,"Assistance",HINTS,a.study.assist)
-                row_number(mut v,16,"Fade after loops · 0 off",a.study.fade,0,99)
+                row_number(mut v,s.edit,16,"Fade after loops · 0 off",a.study.fade,0,99)
                 v.h3 { v => v.text("On the neck") }
                 labeled(mut v,17,"Context",["Chord tones","Key scale","Pentatonic","Chromatic","Triad","Arpeggio","Chord scales"],a.study.layer)
                 if a.study.layer==1 { labeled(mut v,18,"Scale",SCALES,a.study.scale) }
@@ -66,17 +68,17 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
                 switcher(mut v,"Highlight common tones",a.study.common,.Toggle(11))
                 switcher(mut v,"Thirds and sevenths only",a.guides_only,.Toggle(9))
                 switcher(mut v,"Next chord outlines",a.preview,.Toggle(5))
-                switcher(mut v,"Hide notes",s.hidden,.Toggle(3))
-                button(mut v,"row","","Nearest chord tone","",.Line(3))
-                button(mut v,"row","target","Voice leading and constraints","",.Open(8))
-                button(mut v,"row","book","Exercises","",.Open(5))
-                button(mut v,"row","check","Reflect","",.Open(7))
+                switcher(mut v,"Hide notes",(s.hidden || a.labels==5) && !s.reveal,.Toggle(3))
+                button(mut v, "row", "", .Line(3), "Nearest chord tone", "")
+                button(mut v, "row", "target", .Open(8), "Voice leading and constraints", "")
+                button(mut v, "row", "book", .Open(5), "Exercises", "")
+                button(mut v, "row", "check", .Open(7), "Reflect", "")
             },
             5 => study_steps(s,mut v),
             6 => lesson_details(s,mut v),
             7 => feedback_panel(s,mut v),
             8 => constraints(s,mut v),
-            9 => weights(a.study,mut v),
+            9 => weights(s,mut v),
             13 => mixer(s,mut v),
             14 => explorer(s,mut v),
             15 => progress(s,mut v),
@@ -84,6 +86,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
             17 => menu(s,mut v),
             18 | 19 => confirm_local(s,mut v),
             20 => shortcuts(mut v),
+            21 => input_panel(s,mut v),
             _ => playback(s,mut v)
         }
     }

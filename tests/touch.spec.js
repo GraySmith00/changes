@@ -4,7 +4,7 @@ import fs from 'node:fs'
 test.use({hasTouch:true,reducedMotion:'reduce'})
 const btn=(p,name)=>p.getByRole('button',{name,exact:true})
 const tap=(p,name)=>btn(p,name).tap()
-const widths=[[1024,768],[768,1024],[390,844],[320,670]]
+const widths=[[1024,768],[768,1024],[430,932],[412,915],[399,895],[390,844],[375,812],[360,740],[320,670]]
 const probe=()=> {
  const box=s=>document.querySelector(s).getBoundingClientRect()
  const intersects=(a,b)=>a.right>b.left+1 && b.right>a.left+1 && a.bottom>b.top+1 && b.bottom>a.top+1
@@ -40,6 +40,8 @@ test('touch layouts, all guide changes, tap to audition, pause and resume',async
      expect.soft(data.issues,JSON.stringify(data)).toEqual([])
      if(process.env.EVIDENCE&&browserName==='webkit'&&i===2) await page.screenshot({path:process.env.EVIDENCE+'/touch-'+width+'.png'})
    }
+   const tops=metrics.slice(-4).map(m=>m.neck)
+   expect.soft(Math.max(...tops)-Math.min(...tops),'neck moved at '+width+'px, '+tops).toBeLessThanOrEqual(1)
    await tap(page,'Stop')
    if(width<800){
      await tap(page,'Menu')

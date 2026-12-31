@@ -1,0 +1,30 @@
+  ✘   84 [webkit] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (5.7s)
+    Error: expect(locator).toHaveCount(expected) failed
+  1 failed
+  5 skipped
+  96 passed (1.9m)
+Forced a resize between editing and pressing Tab
+  ✘  2 [chromium] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (5.8s)
+  ✘  1 [chromium] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (5.8s)
+  ✘  3 [firefox] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (6.2s)
+  ✘  5 [webkit] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (5.8s)
+  ✘  6 [webkit] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (5.6s)
+  ✘  4 [firefox] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (6.2s)
+    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(locator).toHaveValue(expected) failed
+  6 failed
+    Expected: "2"
+    Received: "0"
+    Timeout:  5000ms
+With the Blood edit buffer
+  ✓  1 [chromium] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (3.1s)
+  ✓  3 [chromium] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (3.1s)
+  ✓  2 [firefox] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (3.8s)
+  ✓  5 [webkit] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (3.1s)
+  ✓  4 [firefox] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (3.8s)
+  ✓  6 [webkit] › tests/lessons.spec.js:34:1 › fade at two loops preserves manual practice, demo and reveal (2.7s)
+  6 passed (9.4s)

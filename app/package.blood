@@ -4,6 +4,7 @@ Package {
     entry: "changes.root"
     deps: [Dep { name: "web", caps: [] }]
     caps: []
+    test_deps: [Dep { name: "verify" }]
     test_caps: []
     ffi: Ffi { symbols: ["bw_*"] }
 }

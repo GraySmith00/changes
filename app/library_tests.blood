@@ -54,3 +54,29 @@ test "editor split, adjacent length and undo" {
     book_action(mut s,.Undo,"",mut c)
     assert s.draft==before
 }
+
+test "anchors, alternatives and tonal context survive an exercise round trip" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    edit_chart(mut s)
+    s.draft = "| Bø7 | E7b9 | Am | Am |"
+    let _ = on(mut s,.Field(42),"9",mut c)
+    let _ = on(mut s,.Field(44),"1",mut c)
+    let _ = on(mut s,.Apply,"",mut c)
+    assert s.setup.key==9 && s.setup.minor
+    assert symbol(s.chart.segments[2].chord)=="Am"
+    let _ = on(mut s,.Field(30),"4",mut c)
+    assert s.setup.guides_only && s.setup.line==3
+    let _ = on(mut s,.Select(2,3),"",mut c)
+    let _ = on(mut s,.Toggle(13),"",mut c)
+    let d = document(s)
+    let restored = initial(std.json.encode(d))
+    assert restored.picked==s.picked
+    assert restored.path==s.path && restored.alternate
+    assert restored.setup==s.setup
+    d.anchor_at = 99
+    assert validated(std.json.encode(d)).is_none()
+    d.anchor_at = 1
+    d.anchor = .Some(Position { string: 8, fret: 1, midi: 51 })
+    assert validated(std.json.encode(d)).is_none()
+}

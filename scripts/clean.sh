@@ -7,17 +7,21 @@ trap 'rm -rf "$base"' EXIT
 mkdir -p "$base/src/.tools/web/pkg"
 cp -R app public scripts workspace.blood "$base/src/"
 cp -R .tools/web/pkg/web "$base/src/.tools/web/pkg/"
+mkdir -p "$base/src/.tools/blood/pkg"
+cp -R .tools/blood/pkg/verify "$base/src/.tools/blood/pkg/"
 cp -R .tools/web/js .tools/web/LICENSE "$base/src/.tools/web/"
 mkdir -p "$base/src/evidence"
 cp evidence/phase "$base/src/evidence/"
 export BLOOD_DB="$base/cache"
 (
  cd "$base/src"
- scripts/b build
- scripts/b build
+ CHANGES_RUN=clean scripts/b build
+ CHANGES_RUN=unchanged scripts/b build
  scripts/b test --engine native app/
 )
-cat "$base/src/evidence/builds.jsonl" >> evidence/builds.jsonl
+folder=evidence
+if [ "$(cat evidence/phase)" = closed ]; then folder=.tools; fi
+cat "$base/src/$folder/builds.jsonl" >> "$folder/builds.jsonl"
 if cmp "$base/src/dist/studio.wasm" dist/studio.wasm; then
  echo "Byte-identical Wasm in isolated copy."
 else

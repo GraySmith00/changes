@@ -1,0 +1,60 @@
+namespace changes
+
+// Double stops are a physical root and the chord's third on the adjacent
+// treble string. Both positions must fit the same selected neck constraints.
+pub fn partner(a: Setup, ch: Chord, root: Position) -> Option<Position> {
+    if root.string<=1 || root.midi%12!=ch.root.pc || (a.study.roles&3)!=3 || a.guides_only { return .None }
+    let next = root.string-1
+    if !on_string(a.neck.strings,next) { return .None }
+    let opens = tuning(a.neck)
+    let open_midi = opens[6-next]+a.neck.capo
+    for t in ch.tones {
+        if t.degree!=3 || root.midi+t.semitones<open_midi { continue }
+        let fret = root.midi+t.semitones-open_midi
+        if fret<a.neck.lo || fret>a.neck.hi || distance(fret,root.fret)>4 { return .None }
+        let other = position(opens,a.neck.capo,next,fret)
+        if shape_ok(a,other) { return .Some(other) }
+    }
+    .None
+}
+
+pub fn double_cue(s: State) -> str {
+    let root = s.path[s.index]
+    let ch = s.chart.segments[s.index].chord
+    let .Some(upper) = partner(s.setup,ch,root) else { return "Select two adjacent strings for a double stop." }
+    let .Some(t) = tone_at(ch.tones,upper.midi) else { return "" }
+    "Play ${spelled(ch.root)} and ${spelled(t.pitch)} together. String ${root.string}, fret ${root.fret} and string ${upper.string}, fret ${upper.fret}."
+}
+
+// Put the tones in chord order starting from the current target. Prefer the
+// closest ascending option on the selected strings. A narrow window can
+// place the following tone below the last one, or leave a degree unavailable.
+pub fn arpeggio(a: Setup, ch: Chord, target: Position) -> Vec<Position> {
+    let order: Vec<Position> = [target]
+    let at = 0u64
+    for i in 0..ch.tones.len() { if ch.tones[i].pitch.pc==target.midi%12 { at = i } }
+    for i in 1..ch.tones.len() {
+        let t = ch.tones[(at+i)%ch.tones.len()]
+        if (a.study.roles&role_flag(t.degree))==0 { continue }
+        let best = IMPOSSIBLE
+        let pick = target
+        let prev = order[order.len()-1]
+        for p in positions(a.neck,t.pitch.pc,false) {
+            if !shape_ok(a,p) { continue }
+            let rank = distance(prev.midi,p.midi)*3+distance(prev.fret,p.fret)*2+distance(prev.string,p.string)*4
+            if p.midi<prev.midi { rank+=20 }
+            if rank<best { best = rank; pick = p }
+        }
+        if best!=IMPOSSIBLE { order.push(pick) }
+    }
+    order
+}
+
+pub fn arp_cue(s: State) -> str {
+    let ch = s.chart.segments[s.index].chord
+    let path = arpeggio(s.setup,ch,s.path[s.index])
+    let labels: Vec<str> = []
+    for p in path { if tone_at(ch.tones,p.midi) is .Some(t) { labels.push(spelled(t.pitch)) } }
+    if labels.len()==1 { return "Only one arpeggio tone fits. Widen the range or include more intervals." }
+    "Play ${std.text.join(labels," → ")} in eighth notes. Repeat the pattern until the next chord."
+}

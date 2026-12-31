@@ -43,3 +43,87 @@ test "mixer settings survive serialization and a ramp does not double fire" {
     let _ = frame(mut s,15.10,mut c)
     assert s.setup.bpm==83
 }
+
+test "each loop ramp is audible on the downbeat, even across a short lookahead" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    s.draft = "| Dm7:1/8 G7:31/8 | Cmaj7 |"
+    let _ = on(mut s,.Apply,"",mut c)
+    s.setup.bpm = 240
+    s.setup.band.ramp = 10
+    s.setup.count = 0
+    let _ = on(mut s,.Isolate(1),"",mut c)
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    let when = s.clock.origin
+    let clicks = 0u64
+    for e in window(s,0.48) {
+        if e.part==3 {
+            assert close_to(e.t,when)
+            assert close_to(beat_at(s.clock,e.t),0.125*clicks.to_f64())
+            when+=7.5/std.num.min(240u64+10*clicks,300u64).to_f64()
+            clicks+=1
+        }
+    }
+    assert clicks>12
+    let _ = frame(mut s,0.38,mut c)
+    assert s.setup.bpm==300
+    assert s.clock.loops>10
+}
+
+test "ramp, manual edit and pause preserve the rate at their boundaries" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    s.setup.band.ramp = 4
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    let beat = 16.0
+    let boundary = timestamp(s.clock,beat)
+    assert close_to(timestamp(s.clock,beat+1.0)-boundary,60.0/84.0)
+    let now = boundary+1.1
+    pump(mut s,now,mut c)
+    let _ = frame(mut s,now,mut c)
+    assert s.setup.bpm==84
+    tempo(mut s,111,mut c)
+    assert close_to(timestamp(s.clock,18.0),boundary+120.0/84.0)
+    assert close_to(timestamp(s.clock,19.0)-timestamp(s.clock,18.0),60.0/111.0)
+    let next = timestamp(s.clock,32.0)
+    assert close_to(timestamp(s.clock,33.0)-next,60.0/115.0)
+    let _ = frame(mut s,next+0.03,mut c)
+    assert s.setup.bpm==115
+    silence(mut s,.Paused,mut c)
+    play(mut s,mut c)
+    launch(mut s,next+2.0)
+    assert close_to(timestamp(s.clock,33.0)-timestamp(s.clock,32.0),60.0/115.0)
+}
+
+test "a split pickup preserves the beat grid, drum accents and tempo boundary" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    s.setup.band.groove = 1
+    s.setup.count = 0
+    s.chart = parse_chart("| Dm7:1/2 G7:7/2 | Cmaj7 |",0)
+    s.first = 1
+    s.index = 1
+    s.last = 2
+    refresh(mut s)
+    let clicks: Vec<u64> = []
+    let kicks: Vec<u64> = []
+    let snares: Vec<u64> = []
+    for strike in s.score {
+        if strike.part==3 { clicks.push(strike.pulse) }
+        if strike.voice==5 { kicks.push(strike.pulse) }
+        if strike.voice==6 { snares.push(strike.pulse) }
+    }
+    assert clicks.len()==7 && clicks[0]==420 && clicks[6]==5460
+    assert kicks.len()==3 && kicks[0]==1260 && kicks[1]==2940
+    assert snares.len()==4 && snares[0]==420 && snares[3]==5460
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    pump(mut s,s.clock.origin+0.2,mut c)
+    tempo(mut s,130,mut c)
+    assert close_to(s.clock.change,0.5)
+    let tiny: Vec<Strike> = []
+    rhythm(mut tiny,Setup {},630,105)
+    assert tiny.len()==1 && tiny[0].pulse==0
+}

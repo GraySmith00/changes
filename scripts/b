@@ -11,6 +11,8 @@ duration=time.monotonic()-start
 output=task.stdout.decode(errors='replace').replace(os.getcwd(),'ROOT').replace(str(pathlib.Path.home()),'HOME')
 print(output.rstrip())
 info=dict(utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),phase=pathlib.Path('evidence/phase').read_text().strip(),args=flags,seconds=round(duration,3),exit=task.returncode)
+if os.environ.get('CHANGES_RUN') in ('fresh-install','clean','unchanged'):
+ info['run']=os.environ['CHANGES_RUN']
 if task.returncode:
  info['diagnostic']=output[:320]
 if flags[0]=='build' and not task.returncode:
@@ -19,7 +21,7 @@ if flags[0]=='build' and not task.returncode:
  shutil.copyfile('.tools/web/js/blood-dom.min.js',dist/'blood-dom.js')
  shutil.copyfile('.tools/web/LICENSE',dist/'BLOOD-WEB-LICENSE.txt')
  shutil.copyfile('.tools/studio.wasm',dist/'studio.wasm')
- paths=sorted(p for p in dist.rglob('*') if p.is_file() and p.name not in ('sw.js','BLOOD-WEB-LICENSE.txt','.DS_Store'))
+ paths=sorted(p for p in dist.rglob('*') if p.is_file() and p.name not in ('sw.js','.DS_Store') and p.suffix!='.txt')
  digests={str(p.relative_to(dist)):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
  worker=dist/'sw.js'
  content=worker.read_text().replace('/*ASSETS*/{}',json.dumps(digests,sort_keys=True))
@@ -28,5 +30,6 @@ if flags[0]=='build' and not task.returncode:
  info['wasm']=sizes(dist/'studio.wasm')
  info['total']=[sum(v) for v in zip(*(sizes(p) for p in dist.rglob('*') if p.is_file()))]
  print(info)
-with open('evidence/builds.jsonl','a') as f: print(json.dumps(info),file=f)
+folder='.tools' if info['phase']=='closed' else 'evidence'
+with open(folder+'/builds.jsonl','a') as f: print(json.dumps(info),file=f)
 sys.exit(task.returncode)

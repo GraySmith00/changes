@@ -14,6 +14,17 @@ if [ ! -d .tools/web/.git ]; then
  git -C .tools/web checkout -q FETCH_HEAD
 fi
 test "$(git -C .tools/web rev-parse HEAD)" = "$rev"
+# Test-only finite-state exploration library at the matching Blood release.
+core=c3b7430d145ebedb7248e0b92a86780d14c8c211
+if [ ! -d .tools/blood/.git ]; then
+ git init -q .tools/blood
+ git -C .tools/blood remote add origin https://github.com/anomalyco/blood.git
+ git -C .tools/blood sparse-checkout set pkg/verify
+ git -C .tools/blood fetch -q --depth 1 --filter=blob:none origin "$core"
+ git -C .tools/blood checkout -q FETCH_HEAD
+fi
+test "$(git -C .tools/blood rev-parse HEAD)" = "$core"
+test -f .tools/blood/pkg/verify/package.blood
 . scripts/env.sh
 blood --version
 "${BLOOD_CC:-clang}" --version | head -1

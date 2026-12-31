@@ -1,0 +1,100 @@
+{
+  "moduleBytes": 584603,
+  "frames": 2729,
+  "ms": {
+    "median": 0.07245799999986957,
+    "p95": 0.3295410000000061,
+    "max": 2.2469590000000004
+  },
+  "memoryBytes": 1245184,
+  "groups": {
+    "guitar": {
+      "tested": 1377,
+      "accepted": 1377,
+      "within25c": 1377,
+      "medianCents": 0.031750700889466424,
+      "p95Cents": 0.5038455358084157,
+      "worstCents": 1.3547040444582725
+    },
+    "partial": {
+      "tested": 459,
+      "accepted": 459,
+      "within25c": 459,
+      "medianCents": 0.016498030813207016,
+      "p95Cents": 1.1847029687926753,
+      "worstCents": 1.6174532608361043
+    },
+    "attack": {
+      "tested": 153,
+      "accepted": 153,
+      "within25c": 153,
+      "medianCents": 0.3650661203379545,
+      "p95Cents": 1.2906449994094975,
+      "worstCents": 1.7159849468939345
+    },
+    "vibrato": {
+      "tested": 153,
+      "accepted": 153,
+      "within25c": 153,
+      "medianCents": 5.003200101366813,
+      "p95Cents": 5.596669287914633,
+      "worstCents": 6.43056495079019
+    },
+    "bend": {
+      "tested": 153,
+      "accepted": 153,
+      "within25c": 153,
+      "medianCents": 6.4405358572645195,
+      "p95Cents": 8.593162680016714,
+      "worstCents": 9.324987320217106
+    },
+    "quietBacking": {
+      "tested": 153,
+      "accepted": 153,
+      "within25c": 153,
+      "medianCents": 0.5559168456814187,
+      "p95Cents": 3.392164733133633,
+      "worstCents": 6.616961516256033
+    },
+    "loudBacking": {
+      "tested": 153,
+      "accepted": 0,
+      "within25c": 0,
+      "medianCents": null,
+      "p95Cents": null,
+      "worstCents": null
+    },
+    "silence": {
+      "tested": 32,
+      "accepted": 0,
+      "within25c": 0,
+      "medianCents": null,
+      "p95Cents": null,
+      "worstCents": null
+    },
+    "noiseOnly": {
+      "tested": 32,
+      "accepted": 0,
+      "within25c": 0,
+      "medianCents": null,
+      "p95Cents": null,
+      "worstCents": null
+    },
+    "underGate": {
+      "tested": 32,
+      "accepted": 0,
+      "within25c": 0,
+      "medianCents": null,
+      "p95Cents": null,
+      "worstCents": null
+    },
+    "backingOnly": {
+      "tested": 32,
+      "accepted": 0,
+      "within25c": 0,
+      "medianCents": null,
+      "p95Cents": null,
+      "worstCents": null
+    }
+  }
+}

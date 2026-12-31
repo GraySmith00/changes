@@ -96,3 +96,110 @@ test "every key has two playable guide lines" {
         }
     }
 }
+
+// Independent mixed-radix enumeration activates the long-chart search path.
+// No DP costs, suffix table or early-out pruning enter this oracle.
+priv fn exhaustive_cycle(a: Setup, chart: Chart) -> u64 {
+    let layers: Vec<Vec<Node>> = []
+    let seams: Vec<bool> = []
+    let count = 1u64
+    let length = chart.segments.len()
+    for i in 0..length {
+        let row = candidates(a,chart.segments[i].chord,i,.None)
+        if row.is_empty() { return IMPOSSIBLE }
+        count *= row.len()
+        layers.push(move row)
+        seams.push(cadence(a,chart.segments[i].chord,chart.segments[(i+1)%length].chord))
+    }
+    let best = IMPOSSIBLE
+    for n in 0..count {
+        let offset = n
+        let start = layers[0][offset%layers[0].len()]
+        let prior = start
+        let cost = start.penalty
+        for i in 1..length {
+            offset = offset/layers[i-1].len()
+            let node = layers[i][offset%layers[i].len()]
+            cost += node.penalty+move_cost(a.study,prior,node,seams[i-1])
+            prior = node
+        }
+        cost += move_cost(a.study,prior,start,seams[length-1])
+        best = std.num.min(best,cost)
+    }
+    best
+}
+
+test "optimistic suffix pruning preserves the six-change cycle optimum" {
+    let chart = parse_chart("| Dm7 | G7 | Cmaj7 | Am7 | Bm7b5 | E7 |",0)
+    let legal = 0u64
+    for key in 0..12 {
+        let a = Setup { line: 4, key, neck: Neck { lo: 2, hi: 6, strings: 6 } }
+        for jump in [1u64,4,12] {
+            a.study.leap = jump
+            a.study.guide_weight = key*4
+            a.study.pitch_weight = 2+key*3
+            a.study.common_weight = 33-key
+            let actual = solve(a,chart,0,5,.None,0,false)
+            assert actual.cost==exhaustive_cycle(a,chart)
+            if !actual.path.is_empty() { legal+=1 }
+        }
+        shift_chart(mut chart,tonic(key),tonic(key+1))
+    }
+    assert legal>=12
+}
+
+test "CAGED forms repeat exact major triads and stay in key with capo and detuning" {
+    let keys = [0u64,9,7,4,2]
+    let frets: [[u64;6];5] = [
+        [0,1,0,2,3,99], [0,2,2,2,0,99], [3,0,0,0,2,3],
+        [0,0,1,2,2,0], [2,3,2,0,99,99]
+    ]
+    for i in 0..5 {
+        let a = Setup { key: keys[i], neck: Neck { caged: i+1 } }
+        for string in 1..=6 {
+            for fret in 0..=22 {
+                let p = position(TUNINGS[0],0,string,fret)
+                assert shape_tone(a,p)==(fret%12==frets[i][string-1])
+            }
+        }
+        for key in 0..12 {
+            a.key = key
+            for minor in [true,false] {
+                a.minor = minor
+                for t in 0..7 {
+                    a.neck.tuning = t
+                    a.neck.capo = 2
+                    for string in 1..=6 {
+                        for f in 0..=20 {
+                            let p = position(TUNINGS[t],2,string,f)
+                            if !shape_tone(a,p) { continue }
+                            let d = (p.midi+12-key)%12
+                            assert d==0 || d==7 || d==(if minor { 3u64 } else { 4u64 })
+                            assert shape_ok(a,p)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "a proposed fret repair admits every chord in the loop" {
+    let a = Setup { neck: Neck { strings: 2,hi: 0 }, study: Study { roles: 1 } }
+    let chart = parse_chart(STANDARD_CHART,0)
+    // 3 fixes Dm7, but the G on this string is at fret 8.
+    assert solve(a,chart,0,3,.None,0,false).reason.contains("fret 8.")
+    assert a.neck.hi==0
+    a.neck.hi = 7
+    assert solve(a,chart,0,3,.None,0,false).path.is_empty()
+    a.neck.hi = 8
+    assert solve(a,chart,0,3,.None,0,false).path.len()==4
+    a.study.repeat = false
+    assert solve(a,chart,0,0,.None,0,false).reason.contains("single-chord")
+    a.loop_on = false
+    assert !solve(a,chart,0,0,.None,0,false).path.is_empty()
+    a.neck = Neck {}
+    a.guides_only = true
+    a.study.roles = ALL_ROLES
+    assert solve(a,parse_chart("| Csus4 |",0),0,0,.None,0,false).reason.contains("Thirds and sevenths")
+}

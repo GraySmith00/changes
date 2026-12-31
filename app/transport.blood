@@ -1,6 +1,6 @@
 namespace changes
 
-@derive(Copy,Eq,Show)
+@derive(Copy,Eq,Hash,Show)
 pub enum Phase { Stopped, Counting, Playing, Paused, Suspended }
 
 pub struct Transport {
@@ -11,6 +11,10 @@ pub struct Transport {
     pub period: f64 = 0.75
     pub change: f64 = 0.0
     pub next_period: f64 = 0.0
+    pub ramp_size: f64 = 1.0
+    pub ramp_at: f64 = 0.0
+    pub ramp_base: u64 = 80
+    pub rise: u64 = 0
     pub launch: f64 = 0.0
     pub until: f64 = 0.0
     pub now: f64 = 0.0
@@ -24,14 +28,54 @@ pub struct Transport {
 
 pub fn running(t: Transport) -> bool { t.phase==.Playing || t.phase==.Counting }
 
-pub fn timestamp(t: Transport, beat: f64) -> f64 {
+priv fn linear_time(t: Transport, beat: f64) -> f64 {
     if t.next_period>0.0 && beat>=t.change {
         return t.origin + t.change*t.period + (beat-t.change)*t.next_period
     }
     t.origin+beat*t.period
 }
 
+// A ramp starts *on* the loop downbeat. A scheduling window can span
+// several short passes, so timestamps cannot depend on a future UI frame.
+priv fn plan_ramp(mut s: State, after: f64) {
+    let size = loop_beats(s)
+    s.clock.ramp_size = size
+    s.clock.ramp_at = (std.f64.floor(std.num.max(0.0,after)/size)+1.0)*size
+    s.clock.ramp_base = s.setup.bpm
+    s.clock.rise = s.setup.band.ramp
+}
+
+priv fn rate(t: Transport, beat: f64) -> u64 {
+    if t.rise==0 || beat<t.ramp_at { return t.ramp_base }
+    let steps = 1+std.f64.floor((beat-t.ramp_at)/t.ramp_size).to_u64()
+    std.num.min(300u64,t.ramp_base+t.rise*steps)
+}
+
+pub fn timestamp(t: Transport, beat: f64) -> f64 {
+    if t.rise==0 || beat<=t.ramp_at { return linear_time(t,beat) }
+    let time = linear_time(t,t.ramp_at)
+    let span = beat-t.ramp_at
+    let bpm = t.ramp_base+t.rise
+    while span>t.ramp_size && bpm<300 {
+        time += t.ramp_size*60.0/bpm.to_f64()
+        bpm+=t.rise
+        span-=t.ramp_size
+    }
+    time+span*60.0/std.num.min(bpm,300u64).to_f64()
+}
+
 pub fn beat_at(t: Transport, time: f64) -> f64 {
+    if t.rise>0 && time>=linear_time(t,t.ramp_at) {
+        let seconds = time-linear_time(t,t.ramp_at)
+        let bpm = t.ramp_base+t.rise
+        let beat = t.ramp_at
+        while bpm<300 && seconds>=t.ramp_size*60.0/bpm.to_f64() {
+            seconds-=t.ramp_size*60.0/bpm.to_f64()
+            bpm+=t.rise
+            beat+=t.ramp_size
+        }
+        return beat+seconds*std.num.min(bpm,300u64).to_f64()/60.0
+    }
     let boundary = t.origin+t.change*t.period
     if t.next_period>0.0 && time>=boundary { return t.change+(time-boundary)/t.next_period }
     (time-t.origin)/t.period
@@ -48,7 +92,7 @@ pub fn begin(mut s: State, offset: f64, mut c: web.Cmds<Msg>) {
 }
 
 pub fn start_offset(s: State) -> f64 {
-    (s.chart.segments[s.index].start-s.chart.segments[s.first].start).to_f64()/840.0
+    relative_pulse(s,s.index).to_f64()/840.0
 }
 
 pub fn launch(mut s: State, now: f64) {
@@ -60,7 +104,9 @@ pub fn launch(mut s: State, now: f64) {
     s.clock.until = s.clock.launch
     s.clock.previous = s.clock.launch
     s.clock.origin = s.clock.launch-s.clock.shown*period
+    plan_ramp(mut s,s.clock.shown)
     s.clock.waiting = false
+    arm(mut s)
 }
 
 pub fn silence(mut s: State, phase: Phase, mut c: web.Cmds<Msg>) {
@@ -68,6 +114,7 @@ pub fn silence(mut s: State, phase: Phase, mut c: web.Cmds<Msg>) {
     s.clock.generation += 1
     s.clock.waiting = false
     s.clock.phase = phase
+    s.ear.armed = false
     if phase==.Stopped {
         s.clock.shown = 0.0
         s.index = s.first
@@ -75,12 +122,13 @@ pub fn silence(mut s: State, phase: Phase, mut c: web.Cmds<Msg>) {
         s.clock.beat = s.chart.segments[s.first].start/PPQ%beats(s.setup.meter)
         s.clock.loops = 0
     }
-    c.port("app","stop")
+    c.port("app",if phase==.Stopped { "stop" } else { "pause" })
 }
 
 pub fn play(mut s: State, mut c: web.Cmds<Msg>) {
     if running(s.clock) { return }
     if s.clock.phase==.Stopped { split_session(mut s) }
+    s.ear.calibration.active = false
     let count = (s.setup.count*beats(s.setup.meter)).to_f64()
     let offset = if s.clock.phase!=.Stopped { s.clock.shown } else if s.index==s.first { 0.0-count } else { start_offset(s) }
     begin(mut s,offset,mut c)
@@ -88,7 +136,7 @@ pub fn play(mut s: State, mut c: web.Cmds<Msg>) {
 
 pub fn seek(mut s: State, index: u64, mut c: web.Cmds<Msg>) {
     if index>=s.chart.segments.len() { return }
-    if index<s.first || index>s.last {
+    if !selected(s,index) {
         s.first = 0
         s.last = s.chart.segments.len()-1
         refresh(mut s)
@@ -102,25 +150,46 @@ pub fn seek(mut s: State, index: u64, mut c: web.Cmds<Msg>) {
     else { s.clock.generation += 1 }
 }
 
+// Re-anchor at the next chart beat or loop seam. Split-bar selections
+// need not begin or end on an integer beat.
+priv fn tempo_boundary(s: State, beat: f64) -> f64 {
+    if beat<0.0 { return std.f64.floor(beat)+1.0 }
+    let size = loop_beats(s)
+    let cycle = std.f64.floor(beat/size)*size
+    let pickup = (s.chart.segments[s.first].start%PPQ).to_f64()/840.0
+    let grid = std.f64.floor(beat-cycle+pickup)+1.0-pickup
+    cycle+std.num.min(size,grid)
+}
+
 pub fn tempo(mut s: State, bpm: u64, mut c: web.Cmds<Msg>) {
     s.setup.bpm = std.num.clamp(bpm,30u64,300u64)
     if !running(s.clock) || s.clock.waiting { return }
     // At least 30 ms ahead. Preserve all earlier timestamps.
     let now = s.clock.now
     let beat = beat_at(s.clock,now)
-    if s.clock.next_period>0.0 && beat>=s.clock.change {
+    if s.clock.rise>0 && beat>=s.clock.ramp_at {
+        let current = rate(s.clock,beat)
+        s.clock.period = 60.0/current.to_f64()
+        s.clock.origin = now-beat*s.clock.period
+        s.clock.next_period = 0.0
+        s.clock.ramp_at = (std.f64.floor(beat/s.clock.ramp_size)+1.0)*s.clock.ramp_size
+        s.clock.ramp_base = current
+    } else if s.clock.next_period>0.0 && beat>=s.clock.change {
         s.clock.period = s.clock.next_period
         s.clock.origin = now-beat*s.clock.period
         s.clock.next_period = 0.0
     }
-    let change = std.f64.floor(beat_at(s.clock,now+0.030))+1.0
+    let pending = s.clock.next_period>0.0
+    let change = if pending { s.clock.change } else { tempo_boundary(s,beat_at(s.clock,now+0.030)) }
+    if s.clock.rise>0 && change>s.clock.ramp_at && s.clock.ramp_at>beat { change = s.clock.ramp_at }
+    let old_period = if pending { s.clock.next_period } else { s.clock.period }
     let time = timestamp(s.clock,change)
     s.clock.change = change
     s.clock.next_period = 60.0/s.setup.bpm.to_f64()
-    if time<s.clock.until {
-        s.clock.until = time
-        c.port("app","cut $time")
-    }
+    plan_ramp(mut s,change)
+    if time<s.clock.until { s.clock.until = time }
+    // The host retimes only the tails of notes crossing this exact beat.
+    c.port("app","cut $time ${s.clock.next_period/old_period}")
 }
 
 pub fn pump(mut s: State, now: f64, mut c: web.Cmds<Msg>) {
@@ -137,6 +206,7 @@ pub fn pump(mut s: State, now: f64, mut c: web.Cmds<Msg>) {
 pub fn frame(mut s: State, now: f64, mut c: web.Cmds<Msg>) -> bool {
     if s.clock.waiting || !running(s.clock) || now<s.clock.launch { return false }
     let old = s.index
+    let preview = visible_answer(s)
     let step = s.clock.beat
     let count = s.clock.count
     let seconds = s.clock.active.to_u64()
@@ -151,6 +221,9 @@ pub fn frame(mut s: State, now: f64, mut c: web.Cmds<Msg>) -> bool {
     let size = loop_beats(s)
     let completed = offset/size
     if !s.setup.loop_on && completed>=1.0 {
+        let finish = timestamp(s.clock,size)
+        let tail = finish-std.num.max(timestamp(s.clock,0.0),s.clock.previous)
+        if tail>0.0 { s.clock.active+=tail }
         silence(mut s,.Stopped,mut c)
         return true
     }
@@ -164,16 +237,42 @@ pub fn frame(mut s: State, now: f64, mut c: web.Cmds<Msg>) -> bool {
         if s.journal.accounted>=s.journal.written+5000 { save_history(mut s,mut c) }
     }
     s.clock.loops = completed.to_u64()
-    if s.clock.loops>loops && s.setup.band.ramp>0 {
-        tempo(mut s,s.setup.bpm+s.setup.band.ramp,mut c)
+    if s.clock.loops>loops && s.clock.rise>0 && offset>=s.clock.ramp_at {
+        s.setup.bpm = rate(s.clock,offset)
         persist(s,mut c)
     }
     let relative = offset-std.f64.floor(completed)*size
     let absolute = relative*840.0+s.chart.segments[s.first].start.to_f64()
+    if absolute>=chart_pulses(s.chart).to_f64() { absolute-=chart_pulses(s.chart).to_f64() }
     s.index = chord_at(s.chart,absolute.to_u64())
     s.clock.beat = absolute.to_u64()/PPQ%beats(s.setup.meter)
     let part = s.chart.segments[s.index]
     let fraction = (absolute-part.start.to_f64())/part.length.to_f64()
     c.port("app","frame ${fraction*100.0}")
-    old!=s.index || step!=s.clock.beat || count!=0 || seconds!=s.clock.active.to_u64() || loops!=s.clock.loops
+    let expired = s.ear.armed && measure(mut s,now-0.25-std.num.max(0.0,s.ear.delay_ms.to_f64()/1000.0))
+    expired || preview!=visible_answer(s) || old!=s.index || step!=s.clock.beat || count!=0 || seconds!=s.clock.active.to_u64() || loops!=s.clock.loops
+}
+
+pub fn toggle_loop(mut s: State, mut c: web.Cmds<Msg>) {
+    s.setup.loop_on = !s.setup.loop_on
+    let size = loop_beats(s)
+    if !s.setup.loop_on && s.clock.shown>=size {
+        // Relabel the current pass as the last one, preserving timestamps
+        // on both sides of any pending tempo edit.
+        let skip = std.f64.floor(s.clock.shown/size)*size
+        s.clock.shown -= skip
+        s.clock.loops = 0
+        s.clock.origin += skip*s.clock.period
+        s.clock.change -= skip
+        s.clock.ramp_at -= skip
+    }
+    if running(s.clock) && !s.clock.waiting {
+        let end = timestamp(s.clock,size)
+        if end<s.clock.until {
+            if !s.setup.loop_on { c.port("app","trim $end") }
+            s.clock.until = end
+        }
+    }
+    rebuild(mut s,mut c)
+    if s.ear.status==2 { arm(mut s) }
 }

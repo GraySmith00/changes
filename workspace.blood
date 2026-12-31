@@ -1,4 +1,4 @@
 Workspace {
-    members: [".tools/web/pkg/web", "app"]
+    members: [".tools/web/pkg/web", ".tools/blood/pkg/verify", "app"]
     default: ["app"]
 }

@@ -31,27 +31,36 @@ pub fn offbeat(a: Setup) -> u64 {
 
 pub fn rhythm(mut notes: Vec<Strike>, a: Setup, start: u64, total: u64) {
     let stride = beats(a.meter)
-    let beat = 0u64
-    let pulse = 0u64
-    while pulse<total {
-        let down = (start+pulse)%(stride*PPQ)==0
-        if a.click || a.band.only {
-            attack(mut notes,pulse,48,if down { 1600.0 } else { 1120.0 },if down { 0.87 } else { 0.62 },3,3)
+    // A loop may start on a pickup. Keep the click and drums on the
+    // chart's grid. A short slice without an integer beat gets a cue.
+    let pickup = start%PPQ
+    let end = total+pickup
+    let click = a.click || a.band.only
+    if click && pickup>0 && end<=PPQ { attack(mut notes,0,48,1120.0,0.62,3,3) }
+    let grid = 0u64
+    while grid<end {
+        let beat = (start/PPQ+grid/PPQ)%stride
+        let down = beat==0
+        if grid>=pickup && click {
+            attack(mut notes,grid-pickup,48,if down { 1600.0 } else { 1120.0 },if down { 0.87 } else { 0.62 },3,3)
         }
         if a.band.groove!=0 && !a.band.only {
             let hat = if a.band.groove==2 { 8u64 } else { 7u64 }
-            let accent = if down { 0.81 } else if beat%2==0 { 0.68 } else { 0.52 }
-            attack(mut notes,pulse,120,7200.0,accent,hat,2)
-            if down || beat%2==0 { attack(mut notes,pulse,260,56.0,0.96,5,2) }
-            else { attack(mut notes,pulse,160,205.0,0.78,6,2) }
-            let off = pulse+offbeat(a)
-            if off<total { attack(mut notes,off,95,8100.0,0.45,hat,2) }
-            if a.meter>=2 && pulse+PPQ/3<total {
-                attack(mut notes,pulse+PPQ/3,70,7600.0,0.32,7,2)
+            if grid>=pickup {
+                let pulse = grid-pickup
+                let accent = if down { 0.81 } else if beat%2==0 { 0.68 } else { 0.52 }
+                attack(mut notes,pulse,120,7200.0,accent,hat,2)
+                if beat%2==0 { attack(mut notes,pulse,260,56.0,0.96,5,2) }
+                else { attack(mut notes,pulse,160,205.0,0.78,6,2) }
             }
+            let middle = grid+PPQ/3
+            if a.meter>=2 && middle>=pickup && middle<end {
+                attack(mut notes,middle-pickup,70,7600.0,0.32,7,2)
+            }
+            let off = grid+offbeat(a)
+            if off>=pickup && off<end { attack(mut notes,off-pickup,95,8100.0,0.45,hat,2) }
         }
-        beat += 1
-        pulse += PPQ
+        grid += PPQ
     }
 }
 
@@ -132,7 +141,7 @@ pub fn band_field(mut s: State, id: u64, n: u64, mut c: web.Cmds<Msg>) {
         51 => s.setup.band.bass = std.num.min(n,2u64),
         52 => s.setup.band.groove = std.num.min(n,3u64),
         53 => s.setup.band.swing = std.num.clamp(n,50u64,75u64),
-        54 => { s.setup.band.ramp = std.num.min(n,20u64); return },
+        54 => { s.setup.band.ramp = std.num.min(n,20u64); tempo(mut s,s.setup.bpm,mut c); return },
         55 => { s.loop_from = std.num.min(s.chart.segments.len()-1,n); return },
         56 => { s.loop_to = std.num.min(s.chart.segments.len()-1,n); return },
         _ => {
@@ -159,8 +168,8 @@ pub fn band_toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
             }
         },
         52 => {
-            if s.loop_from>s.loop_to || s.loop_to>=s.chart.segments.len() {
-                s.notice = "Choose an end at or after the start."
+            if s.loop_from>=s.chart.segments.len() || s.loop_to>=s.chart.segments.len() {
+                s.notice = "Choose two changes in this chart."
                 return
             }
             s.first = s.loop_from
@@ -181,8 +190,8 @@ pub fn mixer(s: State, mut v: web.View<Msg>) {
     let band = s.setup.band
     v.div { v =>
         v.class("stack")
-        button(mut v,"soft","mixer","Playback","",.Open(4))
-        button(mut v,"soft${active(on_string(band.muted,7))}","mute","Silence all","",.Toggle(66))
+        button(mut v, "soft", "mixer", .Open(4), "Playback", "")
+        button(mut v, "soft${active(on_string(band.muted,7))}", "mute", .Toggle(66), "Silence all", "")
     }
     v.p { v => v.text("Tap a speaker to mute that part. Demo and metronome also have playback switches.") }
     for i in 0..7 {
@@ -190,7 +199,7 @@ pub fn mixer(s: State, mut v: web.View<Msg>) {
         let name = CHANNELS[i]
         v.div { v =>
             v.class("row channel")
-            button(mut v,"subtle${active(muted)}",if muted { "mute" } else { "volume" },"",if muted { "Unmute $name" } else { "Mute $name" },.Toggle(60+i))
+            button(mut v, "subtle${active(muted)}", if muted { "mute" } else { "volume" }, .Toggle(60+i), "", if muted { "Unmute $name" } else { "Mute $name" })
             span(mut v,"",name)
             v.input { v =>
                 v.type_attr("range")
@@ -210,12 +219,12 @@ pub fn playback(s: State, mut v: web.View<Msg>) {
     let a = s.setup
     v.div { v =>
         v.class("stack")
-        button(mut v,"soft","mixer","Mixer","",.Open(13))
-        button(mut v,"soft${active(s.full_tempo>0)}","",if s.full_tempo>0 { "Restore tempo" } else { "Half speed" },"",.Toggle(51))
+        button(mut v, "soft", "mixer", .Open(13), "Mixer", "")
+        button(mut v, "soft${active(s.full_tempo>0)}", "", .Toggle(51), if s.full_tempo>0 { "Restore tempo" } else { "Half speed" }, "")
     }
-    button(mut v,"row","timer","Tap tempo · ${a.bpm} BPM","Tap a beat",.Tap)
+    button(mut v, "row", "timer", .Tap, "Tap tempo · ${a.bpm} BPM", "Tap a beat")
     v.p { v => v.text("${mmss(s.clock.active.to_u64())} active · one beat is a ${meter_unit(a.meter)}. Tempo edits start on the next beat.") }
-    row_number(mut v,54,"BPM increase per loop",a.band.ramp,0,20)
+    row_number(mut v,s.edit,54,"BPM increase per loop",a.band.ramp,0,20)
     labeled(mut v,3,"Count-in",["Off","1 bar","2 bars"],a.count)
     switcher(mut v,"Metronome",a.click,.Toggle(1))
     switcher(mut v,"Metronome only",a.band.only,.Toggle(50))
@@ -224,11 +233,11 @@ pub fn playback(s: State, mut v: web.View<Msg>) {
     labeled(mut v,50,"Harmony",["Sustained keys","Comping keys","Plucked guitar"],a.band.piano)
     labeled(mut v,51,"Bass",["Root","Root / fifth","Walking"],a.band.bass)
     labeled(mut v,52,"Drums",["Off","Straight eighths","Swing","Blues shuffle"],a.band.groove)
-    if a.band.groove==2 && a.meter<2 { row_number(mut v,53,"Swing %",a.band.swing,50,75) }
+    if a.band.groove==2 && a.meter<2 { row_number(mut v,s.edit,53,"Swing %",a.band.swing,50,75) }
     v.h3 { v => v.text("Repeat") }
-    button(mut v,"row","","All bars","",.Isolate(0))
-    button(mut v,"row","","Current chord","",.Isolate(1))
-    button(mut v,"row","","Current and next chord","",.Isolate(2))
+    button(mut v, "row", "", .Isolate(0), "All bars", "")
+    button(mut v, "row", "", .Isolate(1), "Current chord", "")
+    button(mut v, "row", "", .Isolate(2), "Current and next chord", "")
     let labels: Vec<str> = []
     for i in 0..s.chart.segments.len() {
         let part = s.chart.segments[i]
@@ -236,5 +245,6 @@ pub fn playback(s: State, mut v: web.View<Msg>) {
     }
     labeled(mut v,55,"From change",labels,s.loop_from)
     labeled(mut v,56,"Through change",labels,s.loop_to)
-    button(mut v,"primary","repeat","Loop selection","",.Toggle(52))
+    if s.loop_from>s.loop_to { v.p { v => v.text("This selection crosses the end of the chart.") } }
+    button(mut v, "primary", "repeat", .Toggle(52), "Loop selection", "")
 }

@@ -50,6 +50,24 @@ pub fn shape_ok(a: Setup, pos: Position) -> bool {
     (pos.fret+12-base)%12<5
 }
 
+// Chord degrees of each movable open form, high E first. Re-evaluate
+// actual pitches so retuning never labels an unrelated note as a triad tone.
+pub fn shape_tone(a: Setup, pos: Position) -> bool {
+    let shape = a.neck.caged
+    if shape==0 || !shape_ok(a,pos) || !on_string(a.neck.strings,pos.string) { return false }
+    let forms: [[u64;6];5] = [
+        [3,1,5,3,1,0], [5,3,1,5,1,0], [1,3,1,5,3,1],
+        [1,5,3,1,5,1], [3,1,5,1,0,0]
+    ]
+    let interval = (pos.midi+12-a.key)%12
+    match forms[shape-1][pos.string-1] {
+        1 => interval==0,
+        3 => interval==if a.minor { 3u64 } else { 4u64 },
+        5 => interval==7,
+        _ => false
+    }
+}
+
 @derive(Copy,Eq,Show)
 pub struct Node { pub pos: Position, pub degree: u64, pub penalty: u64 }
 
@@ -57,6 +75,8 @@ pub struct Route {
     pub path: Vec<Position> = []
     pub cost: u64 = 1000000000
     pub reason: str = ""
+    pub missing: str = ""
+    pub disconnected: bool = false
 }
 
 pub fn candidates(a: Setup, ch: Chord, index: u64, anchor: Option<Position>) -> Vec<Node> {
@@ -71,6 +91,7 @@ pub fn candidates(a: Setup, ch: Chord, index: u64, anchor: Option<Position>) -> 
             let p = position(open_notes,neck.capo,string,f)
             let .Some(t) = tone_at(ch.tones,p.midi) else { continue }
             if (role_flag(t.degree)&options.roles)==0 || !shape_ok(a,p) { continue }
+            if a.preset=="stops" && partner(a,ch,p).is_none() { continue }
             let guide = t.degree==3 || t.degree==7
             if a.guides_only && !guide { continue }
             let cost: u64 = if guide { 0 } else { options.guide_weight }
@@ -117,39 +138,31 @@ pub fn cadence(a: Setup, ch: Chord, next: Chord) -> bool {
     a.line==4 && dominant(ch) && (ch.root.pc+5)%12==next.root.pc
 }
 
-priv fn no_candidates(a: Setup, ch: Chord) -> str {
-    let sym = symbol(ch)
-    if a.neck.strings==0 { return "No strings selected. Enable one string." }
-    if a.study.roles==0 { return "No intervals selected. Enable a chord interval." }
-    let degree_ok = false
-    let nearest = 99u64
-    let fret = 0u64
-    let inactive: u64 = 0
-    let shaped = false
-    for t in ch.tones {
-        if a.guides_only && t.degree!=3 && t.degree!=7 { continue }
-        if (role_flag(t.degree)&a.study.roles)==0 { continue }
-        degree_ok = true
-        let opens = tuning(a.neck)
-        for string in 1..=6 {
-            for f in 0..=a.neck.frets-a.neck.capo {
-                let pos = position(opens,a.neck.capo,string,f)
-                if pos.midi%12!=t.pitch.pc { continue }
-                let gap = distance(f,std.num.clamp(f,a.neck.lo,a.neck.hi))
-                if !shape_ok(a,pos) { if gap==0 && on_string(a.neck.strings,string) { shaped = true }; continue }
-                if !on_string(a.neck.strings,string) { if gap==0 { inactive = string }; continue }
-                if gap<nearest { nearest = gap; fret = f }
+// Lower bounds for large cyclic charts. Solve the open suffix backwards,
+// ignoring only the closing move. A prefix that already cannot beat the
+// incumbent with this optimistic tail can be discarded without guessing.
+priv fn suffix_costs(layers: [Vec<Node>], cadences: [bool], w: Study) -> Vec<Vec<u64>> {
+    let costs: Vec<Vec<u64>> = []
+    let i = layers.len()
+    while i>0 {
+        i-=1
+        let row: Vec<u64> = []
+        for node in layers[i] {
+            let low = 0u64
+            if !costs.is_empty() {
+                low = IMPOSSIBLE
+                let after = costs[costs.len()-1]
+                for j in 0..after.len() {
+                    if after[j]>=low { continue }
+                    let cost = move_cost(w,node,layers[i+1][j],cadences[i+1])+after[j]
+                    low = std.num.min(low,cost)
+                }
             }
+            row.push(std.num.min(IMPOSSIBLE,low+node.penalty))
         }
+        costs.push(move row)
     }
-    if !degree_ok {
-        if a.guides_only { return "$sym has no selected third or seventh. Turn off Thirds and sevenths only." }
-        return "$sym lacks the selected intervals. Include roots or change the chord."
-    }
-    if nearest<=24 { return "No $sym target fits. Extend the window to fret $fret." }
-    if inactive!=0 { return "No $sym target fits. Enable string $inactive." }
-    if shaped { return "No $sym target in this shape. Try Anywhere in CAGED." }
-    "No $sym target fits. Change the shape or interval selection."
+    costs
 }
 
 // Enumerate the first candidate only for a cycle. Each relaxation then
@@ -157,17 +170,26 @@ priv fn no_candidates(a: Setup, ch: Chord) -> str {
 priv fn search(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Position>, anchor_at: u64, alternative: bool) -> Route {
     let layers: Vec<Vec<Node>> = []
     let cadences: Vec<bool> = []
-    for i in first..=last {
+    let changes = selection(chart,first,last)
+    for i in changes {
         let ch = chart.segments[i].chord
         let source: Option<Position> = if i==anchor_at { anchor } else { .None }
         let row = candidates(a,ch,i,source)
-        if row.is_empty() { return Route { reason: no_candidates(a,ch) } }
+        if row.is_empty() {
+            let reason = if a.guides_only && !contains_degree(ch,3) && !contains_degree(ch,7) {
+                "${symbol(ch)} has no third or seventh."
+            } else { "" }
+            return Route { missing: symbol(ch),reason }
+        }
         layers.push(move row)
-        let j = if i==first { last } else { i-1 }
+        let j = if i==first { last } else { (i+chart.segments.len()-1)%chart.segments.len() }
         cadences.push(cadence(a,chart.segments[j].chord,ch))
     }
     let w = a.study
-    let wrap = a.loop_on && last>first
+    let wrap = a.loop_on && last!=first
+    if a.loop_on && first==last && !w.repeat {
+        return Route { reason: "A single-chord loop repeats its target. Allow repeated pitches or turn Loop off." }
+    }
     if wrap && w.motion!=0 && !w.repeat {
         return Route { reason: "A strictly one-way line can’t return to its start. Turn off Loop or allow both directions." }
     }
@@ -175,7 +197,23 @@ priv fn search(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Pos
     let runner = Route {}
     let count = layers.len()
     let starts = if wrap || alternative { layers[0].len() } else { 1u64 }
-    for seed in 0..starts {
+    let bounded = starts>1 && (count>=6 || starts>60)
+    let tails: Vec<Vec<u64>> = if bounded { suffix_costs(layers,cadences,w) } else { [] }
+    let order: Vec<u64> = []
+    for j in 0..starts {
+        order.push(j)
+        if bounded {
+            let k = j
+            while k>0 && tails[count-1][order[k-1]]>tails[count-1][j] {
+                order[k] = order[k-1]
+                k-=1
+            }
+            order[k] = j
+        }
+    }
+    for seed in order {
+        let limit = if alternative { runner.cost } else { winner.cost }
+        if bounded && tails[count-1][seed]>=limit { break }
         let previous: Vec<u64> = []
         for j in 0..layers[0].len() {
             previous.push(if starts==1 || j==seed { layers[0][j].penalty } else { IMPOSSIBLE })
@@ -186,11 +224,20 @@ priv fn search(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Pos
             let row: Vec<u64> = []
             let parents: Vec<u64> = []
             viable = false
-            for node in layers[i] {
+            let bottom = IMPOSSIBLE
+            for cost in previous { bottom = std.num.min(bottom,cost) }
+            for j in 0..layers[i].len() {
+                let node = layers[i][j]
+                let tail = if bounded { tails[count-1-i][j] } else { node.penalty }
+                if bottom+tail>=limit {
+                    row.push(IMPOSSIBLE)
+                    parents.push(0)
+                    continue
+                }
                 let low = IMPOSSIBLE
                 let parent = 0u64
                 for k in 0..previous.len() {
-                    if previous[k]>=low { continue }
+                    if previous[k]>=low || previous[k]+tail>=limit { continue }
                     let sum = previous[k]+move_cost(w,layers[i-1][k],node,cadences[i])+node.penalty
                     if sum<low { low = sum; parent = k }
                 }
@@ -213,7 +260,7 @@ priv fn search(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Pos
             let at = end
             while i>0 {
                 i -= 1
-                path[first+i] = layers[i][at].pos
+                path[changes[i]] = layers[i][at].pos
                 if i>0 { at = edges[i-1][at] }
             }
             let result = Route { cost,path: move path }
@@ -226,6 +273,7 @@ priv fn search(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Pos
     if alternative && !runner.path.is_empty() { return runner }
     if alternative && runner.path.is_empty() { winner.reason = "Only one start and ending pair fits your constraints." }
     if winner.path.is_empty() {
+        winner.disconnected = true
         winner.reason = if w.motion!=0 && wrap {
             "A one-way loop needs one shared pitch. Turn Loop off to travel in one direction."
         } else if !w.repeat {
@@ -235,25 +283,94 @@ priv fn search(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Pos
     winner
 }
 
+// Anchors and alternative endpoints change scores, never legality.
+priv fn possible(a: Setup, chart: Chart, first: u64, last: u64) -> bool {
+    !search(a,chart,first,last,.None,0,false).path.is_empty()
+}
+
+// An empty layer can have an easy local repair that leaves the next
+// chord unreachable. Check the whole line, including its seam. Feasibility
+// is monotone as either end of a fixed window expands.
+priv fn repair(a: Setup, chart: Chart, first: u64, last: u64, sym: str, reason: str) -> str {
+    let prefix = if a.neck.strings==0 { "No strings selected." }
+        else if a.study.roles==0 { "No intervals selected." }
+        else if !reason.is_empty() { reason.clone() }
+        else if a.preset=="stops" { "No adjacent root and third fit $sym." }
+        else { "No $sym target fits." }
+    let b = a.clone()
+    let width = 25u64
+    let fret = 0u64
+    for down in [false,true] {
+        let room = if down { a.neck.lo } else { a.neck.frets-a.neck.capo-a.neck.hi }
+        let low = 1u64
+        let high = std.num.min(room+1,width)
+        while low<high {
+            let k = (low+high)/2
+            if down { b.neck.lo = a.neck.lo-k } else { b.neck.hi = a.neck.hi+k }
+            if possible(b,chart,first,last) { high=k } else { low=k+1 }
+        }
+        b.neck.lo = a.neck.lo
+        b.neck.hi = a.neck.hi
+        if low<=room && low<width {
+            width = low
+            fret = if down { a.neck.lo-low } else { a.neck.hi+low }
+        }
+    }
+    if width<=24 { return "$prefix Extend the window to fret $fret." }
+    for string in 1..=6 {
+        if on_string(a.neck.strings,string) { continue }
+        b.neck.strings = a.neck.strings | (1u64 << (string-1).to_u8())
+        if possible(b,chart,first,last) { return "$prefix Enable string $string." }
+    }
+    b.neck.strings = a.neck.strings
+    for i in 0..ROLE_NAMES.len() {
+        let bit = 1u64 << i.to_u8()
+        if (bit&a.study.roles)!=0 { continue }
+        b.study.roles = a.study.roles | bit
+        if possible(b,chart,first,last) { return "$prefix Include ${ROLE_NAMES[i]}." }
+    }
+    b.study.roles = a.study.roles
+    if a.guides_only {
+        b.guides_only = false
+        if possible(b,chart,first,last) { return "$prefix Turn off Thirds and sevenths only." }
+        b.guides_only = true
+    }
+    if a.neck.caged!=0 {
+        b.neck.caged = 0
+        if possible(b,chart,first,last) { return "$prefix Choose Anywhere in CAGED." }
+    }
+    "$prefix Try Reset constraints, then add one restriction at a time."
+}
+
 // Test each one-setting relaxation against the entire line before
 // recommending it. The user's setup remains untouched.
 pub fn solve(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Position>, anchor_at: u64, alternative: bool) -> Route {
     let route = search(a,chart,first,last,anchor,anchor_at,alternative)
-    if !route.path.is_empty() || !route.reason.starts_with("No connected") && !route.reason.starts_with("No legal line") { return route }
+    if !route.missing.is_empty() {
+        return Route { reason: repair(a,chart,first,last,route.missing,route.reason) }
+    }
+    if !route.disconnected { return route }
     let candidate = a.clone()
     if !a.study.repeat {
         candidate.study.repeat = true
-        if !search(candidate,chart,first,last,anchor,anchor_at,false).path.is_empty() {
+        if possible(candidate,chart,first,last) {
             return Route { reason: "This line needs a held pitch. Allow repeated pitches." }
         }
         candidate.study.repeat = false
+    }
+    if a.study.motion!=0 {
+        candidate.study.motion = 0
+        if possible(candidate,chart,first,last) {
+            return Route { reason: "One direction cannot reach every target. Allow both directions." }
+        }
+        candidate.study.motion = a.study.motion
     }
     let low = a.study.leap+1
     let high = 108u64
     while low<high {
         let limit = (low+high)/2
         candidate.study.leap = limit
-        if search(candidate,chart,first,last,anchor,anchor_at,false).path.is_empty() { low = limit+1 }
+        if !possible(candidate,chart,first,last) { low = limit+1 }
         else { high = limit }
     }
     if low<108 { return Route { reason: "No connected line. Raise the maximum jump to $low semitones." } }

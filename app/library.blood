@@ -6,18 +6,43 @@ pub struct Document {
     pub setup: Setup
     pub first: u64
     pub last: u64
+    pub anchor: Option<Position> = .None
+    pub anchor_at: u64 = 0
+    pub alternate: bool = false
+    pub across_end: bool = false
 }
 
 pub fn document(s: State) -> Document {
-    Document { v: 1, setup: s.setup.clone(), first: s.first, last: s.last }
+    let anchor: Option<Position> = if s.setup.line>=3 { s.picked } else { .None }
+    Document { v: 1, setup: s.setup.clone(), first: s.first, last: s.last, anchor, anchor_at: if anchor.is_some() { s.anchor_at } else { 0 }, alternate: s.alternate, across_end: s.first>s.last }
 }
 
 pub fn validated(raw: str) -> Option<Document> {
     if raw.len()>32768 { return .None }
     let d = std.json.decode<Document>(raw) ?? return .None
-    if d.v!=1 || !valid_setup(d.setup) || d.first>d.last || d.last>=parse_chart(d.setup.text,d.setup.meter).segments.len() ||
-        d.setup.name.trim().is_empty() { return .None }
+    if d.v!=1 || !valid_setup(d.setup) { return .None }
+    let count = parse_chart(d.setup.text,d.setup.meter).segments.len()
+    if d.first>=count || d.last>=count || d.across_end!=(d.first>d.last) { return .None }
+    if d.anchor is .Some(p) {
+        let n = d.setup.neck
+        if d.anchor_at>=count || p.string<1 || p.string>6 ||
+            p.fret>n.frets-n.capo || p!=position(tuning(n),n.capo,p.string,p.fret) { return .None }
+    } else if d.anchor_at!=0 { return .None }
     .Some(move d)
+}
+
+pub fn open_document(mut s: State, move d: Document, mut c: web.Cmds<Msg>) {
+    let saved = d.anchor
+    let idx = d.anchor_at
+    let alt = d.alternate
+    replace_chart(mut s,d.setup,d.first,d.last,mut c)
+    if saved.is_some() || alt {
+        s.picked = saved
+        s.anchor_at = idx
+        s.alternate = alt
+        refresh(mut s)
+        persist(s,mut c)
+    }
 }
 
 pub fn replace_chart(mut s: State, move a: Setup, first: u64, last: u64, mut c: web.Cmds<Msg>) {
@@ -72,6 +97,7 @@ pub struct Library {
     pub preview: u64 = 0
     pub key: u64 = 0
     pub title: str = ""
+    pub minor: bool = false
     pub previous: Vec<str> = []
     pub shared: bool = false
     pub share_url: str = ""
@@ -81,6 +107,8 @@ pub struct Library {
 
 pub fn edit_chart(mut s: State) {
     s.panel = 1
+    s.book.key = s.setup.key
+    s.book.minor = s.setup.minor
     s.book.title = if s.setup.preset=="custom" { s.setup.name.clone() } else { "Custom changes" }
     s.book.previous.clear()
     s.book.editing = s.book.opened
@@ -105,6 +133,8 @@ pub fn commit_draft(mut s: State, save: bool, mut c: web.Cmds<Msg>) {
     if title.is_empty() || title.len()>120 { s.error = "Give this chart a name up to 120 bytes long."; return }
     let a = s.setup.clone()
     a.name = move title
+    a.key = s.book.key
+    a.minor = s.book.minor
     a.preset = "custom"
     a.text = chart_text(chart)
     a.study.level = 0
@@ -133,6 +163,7 @@ pub fn library_field(mut s: State, id: u64, value: str) {
         41 => s.book.level = std.num.min(n,3u64),
         42 => s.book.key = std.num.min(n,11u64),
         43 => { s.book.title = value.clone(); s.error = "" },
+        44 => s.book.minor = n==1,
         _ => ()
     }
 }
@@ -218,7 +249,7 @@ pub fn book_action(mut s: State, action: BookAction, raw: str, mut c: web.Cmds<M
             if i<s.book.saved.len() {
                 let d = s.book.saved[i].clone()
                 s.book.opened = i
-                replace_chart(mut s,d.setup,d.first,d.last,mut c)
+                open_document(mut s,move d,mut c)
             }
         },
         .Delete(i) => {
@@ -243,8 +274,9 @@ pub fn book_action(mut s: State, action: BookAction, raw: str, mut c: web.Cmds<M
             s.book.share_url = ""
             let mode = match s.setup.line { 3 => "nearest",4 => "resolution",_ => "guides" }
             let key = ascii_note(spelled(tonic(s.setup.key)))
-            let data = std.json.encode(document(s))
-            c.port("app","link $key $mode ${METERS[s.setup.meter]} $data")
+            let exercise = document(s)
+            if s.hidden && !s.reveal { exercise.setup.labels = 5 }
+            c.port("app","link ${std.json.encode(share_link(exercise,key,mode))}")
         },
         .Personal => c.port("app","personal"),
         .Undo => {
@@ -275,7 +307,7 @@ pub fn read_library(mut s: State, kind: u32, value: str, mut c: web.Cmds<Msg>) {
             return
         }
         s.book.opened = 1000
-        replace_chart(mut s,d.setup,d.first,d.last,mut c)
+        open_document(mut s,move d,mut c)
         if kind==13 { s.notice = "Shared exercise · your personal setup is unchanged." }
     }
 }
@@ -293,6 +325,22 @@ pub struct Link {
     pub d: str = ""
 }
 
+// Use the short preset form only when decoding would recreate the exact
+// exercise. Personal settings and non-default constraints require data.
+pub fn share_link(d: Document, key: str, mode: str) -> Link {
+    let a = d.setup
+    let link = Link {
+        v: "1", p: a.preset.clone(), key: key.clone(), bpm: "${a.bpm}", mode: mode.clone(), line: "${a.line}",
+        meter: if a.meter==0 { "" } else { METERS[a.meter].clone() },
+        capo: if a.neck.capo==0 { "" } else { "${a.neck.capo}" }
+    }
+    if parse_link(std.json.encode(link)) is .Some(short) && short==d { return move link }
+    link.meter = METERS[a.meter].clone()
+    link.capo = "${a.neck.capo}"
+    link.d = std.json.encode(d)
+    move link
+}
+
 pub fn parse_link(raw: str) -> Option<Document> {
     if raw.len()>8192 { return .None }
     let link = std.json.decode<Link>(raw) ?? return .None
@@ -302,6 +350,8 @@ pub fn parse_link(raw: str) -> Option<Document> {
     let line = std.num.parse_u64(link.line) ?? 0u64
     if bpm<30 || bpm>300 || line<1 || line>4 { return .None }
     if link.mode!="guides" && link.mode!="nearest" && link.mode!="resolution" { return .None }
+    if (link.mode=="guides" && line>2) || (link.mode=="nearest" && line!=1 && line!=3) ||
+        (link.mode=="resolution" && line!=1 && line!=4) { return .None }
     if !link.d.is_empty() {
         let .Some(d) = validated(link.d) else { return .None }
         let a = d.setup

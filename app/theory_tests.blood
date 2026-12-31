@@ -116,3 +116,24 @@ test "quick entry validates bars and round trips rational lengths" {
         }
     }
 }
+
+test "unusual written bass and root names survive a key change and reparse" {
+    for raw in ["Cbbdim7/F##","B##maj7/Gbb","F##7#11/Cb","Ebb6/9/B#"] {
+        let parsed = parse_chord(raw)
+        assert parsed.is_some()
+        if parsed is .Some(ch) {
+            for src in 0..12 {
+                for dst in 0..12 {
+                    let shifted = transpose(ch,tonic(src),tonic(dst))
+                    let saved = parse_chord(symbol(shifted))
+                    assert saved.is_some()
+                    if saved is .Some(loaded) {
+                        assert symbol(transpose(loaded,tonic(dst),tonic(src)))==symbol(ch)
+                    }
+                }
+            }
+        }
+    }
+    assert scientific(Pitch { letter: 6, pc: 0 },60)=="B♯3"
+    assert scientific(Pitch { letter: 0, pc: 11 },59)=="C♭4"
+}

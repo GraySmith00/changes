@@ -1,0 +1,151 @@
+namespace changes
+
+// A finite projection of the real transport. One 6/8 bar, two dotted beats,
+// one chord per beat. Model only the previous generation vs current, not an
+// unbounded counter. Both supported tempi keep all ticks exactly integral.
+@derive(Copy,Eq,Hash,Show)
+priv struct Deck {
+    priv phase: Phase = .Stopped
+    priv beat: i64 = 0
+    priv bpm: u64 = 80
+    priv waiting: bool = false
+    priv once: bool = false
+    priv closed: bool = false
+    priv defect: u64 = 0
+}
+
+@derive(Copy,Eq,Hash,Show)
+priv enum Op {
+    Play, Unlock, Pause, Stop, Restart, Seek0, Seek1, Tick, Tempo, Stale, Interrupt, Close, Duplicate
+}
+
+@derive(Copy)
+priv struct Model { priv mutant: bool = false }
+
+priv fn realize(d: Deck) -> State {
+    let text = "| Dm7 G7 |"
+    let setup = Setup { bpm: d.bpm, meter: 2, text: text.clone(), loop_on: !d.once }
+    let chart = parse_chart(text,2)
+    let state = State { setup: move setup, chart: move chart, last: 1 }
+    state.clock.phase = d.phase
+    state.clock.shown = d.beat.to_f64()
+    state.clock.generation = 10
+    if d.beat==1 { state.index = 1; state.clock.beat = 1 }
+    if d.beat<0 { state.clock.count = (0-d.beat).to_u64() }
+    launch(mut state,10.0)
+    state.clock.waiting = d.waiting
+    state
+}
+
+impl verify.Model<Deck,Op> for Model {
+    fn init(_m: Self, mut out: Vec<Deck>) {
+        out.push(Deck {})
+        out.push(Deck { once: true })
+    }
+
+    fn actions(_m: Self, d: Deck, mut out: Vec<Op>) {
+        out.push(.Close)
+        if d.closed { return }
+        out.push(.Play)
+        out.push(.Restart)
+        out.push(.Seek0)
+        out.push(.Seek1)
+        out.push(.Stop)
+        out.push(.Tempo)
+        out.push(.Stale)
+        if d.phase==.Playing || d.phase==.Counting {
+            out.push(.Pause)
+            out.push(.Interrupt)
+            if d.waiting { out.push(.Unlock) }
+            else { out.push(.Tick); out.push(.Duplicate) }
+        }
+    }
+
+    fn step(m: Self, d: Deck, op: Op) -> Option<Deck> {
+        let s = realize(d)
+        let c = web.Cmds.new<Msg>()
+        let was_live = running(s.clock)
+        let bad = 0u64
+        match op {
+            .Play => {
+                play(mut s,mut c)
+                if was_live && (s.clock.generation!=10 || s.clock.waiting!=d.waiting) { bad = 1 }
+                if d.phase==.Paused || d.phase==.Suspended {
+                    if s.clock.shown!=d.beat.to_f64() { bad = 2 }
+                }
+            },
+            .Restart => { silence(mut s,.Stopped,mut c); play(mut s,mut c) },
+            .Unlock => { let _ = on(mut s,.Host(1u32,10u32),"11",mut c) },
+            .Duplicate => {
+                let origin = s.clock.origin
+                let _ = on(mut s,.Host(1u32,10u32),"18",mut c)
+                if s.clock.origin!=origin { bad = 3 }
+            },
+            .Pause => {
+                silence(mut s,.Paused,mut c)
+                if s.clock.shown!=d.beat.to_f64() || running(s.clock) { bad = 4 }
+            },
+            .Stop | .Close => {
+                silence(mut s,.Stopped,mut c)
+                if running(s.clock) || s.clock.waiting || s.index!=0 || s.clock.generation<=10 { bad = 5 }
+            },
+            .Seek0 | .Seek1 => {
+                let i = if op==.Seek0 { 0u64 } else { 1u64 }
+                seek(mut s,i,mut c)
+                if s.index!=i || s.clock.generation<=10 || was_live!=running(s.clock) { bad = 6 }
+            },
+            .Tick => {
+                let next = d.beat+1
+                let time = timestamp(s.clock,next.to_f64())
+                let _ = frame(mut s,time,mut c)
+                if next==2 && d.once {
+                    if running(s.clock) { bad = 7 }
+                } else if next>=0 && s.index!=next.to_u64()%2 { bad = 8 }
+            },
+            .Tempo => {
+                let period = s.clock.period
+                let offset = d.beat.to_f64()
+                let anchor = timestamp(s.clock,offset)
+                s.clock.now = anchor+0.02
+                tempo(mut s,if d.bpm==80 { 120 } else { 80 },mut c)
+                if was_live && !d.waiting {
+                    let boundary = timestamp(s.clock,offset+1.0)
+                    if boundary!=anchor+period || beat_at(s.clock,boundary)!=offset+1.0 { bad = 9 }
+                }
+            },
+            .Stale => {
+                let stale = if m.mutant { 10u32 } else { 9u32 }
+                let _ = on(mut s,.Host(4u32,stale),"",mut c)
+                if s.clock.phase!=d.phase || s.clock.generation!=10 { bad = 10 }
+            },
+            .Interrupt => { let _ = on(mut s,.Host(4u32,10u32),"",mut c) }
+        }
+        let beat = if s.clock.shown<0.0 { s.clock.shown.to_i64() } else { s.index.to_i64() }
+        .Some(Deck { phase: s.clock.phase, beat, bpm: s.setup.bpm, waiting: s.clock.waiting, once: d.once, closed: op==.Close, defect: bad })
+    }
+
+    fn check(_m: Self, d: Deck, mut out: Vec<verify.FailureId>) {
+        if d.defect!=0 { out.push(verify.FailureId.invariant("transport",.Custom("transition ${d.defect}"))) }
+        if d.beat< -2 || d.beat>1 || (d.phase==.Playing && d.beat<0) || (d.phase==.Counting && d.beat>=0) {
+            out.push(verify.FailureId.invariant("transport",.Custom("loop or count bounds")))
+        }
+        if (d.waiting && d.phase!=.Playing && d.phase!=.Counting) || (d.closed && d.phase!=.Stopped) {
+            out.push(verify.FailureId.invariant("transport",.Custom("shutdown or unlock")))
+        }
+    }
+}
+
+impl verify.Named<Op> for Model {
+    fn action_name(_m: Self, op: Op) -> str { "$op" }
+}
+
+test "exhaust finite deck and expose a stale callback mutation" {
+    let sp = verify.spec<Model,Deck,Op>(Model {})
+    let graph = sp.explore(.{ name: "transport", deadlock: true, max_states: .Some(1024) })
+    assert graph.is_exhausted()
+    assert graph.states_len()==76
+    assert graph.generated_edges()==692
+    let mutant = verify.spec<Model,Deck,Op>(Model { mutant: true })
+    let result = mutant.try_explore(.{ name: "stale", deadlock: true, max_states: .Some(1024) })
+    assert result.verdict is .Violated { .. }
+}

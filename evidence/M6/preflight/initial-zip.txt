@@ -1,0 +1,2 @@
+release/changes-static.zip contains 21 files matching dist, 293763 bytes
+2de890f6cb136bb58b2a9e7c0759d90a86a8fec13b65f87a8b2bf1504b7e8ee5

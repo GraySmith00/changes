@@ -1,0 +1,8 @@
+ok: check
+query-v2 test scope=reaching
+changes.exhaust finite deck and expose a stale callback mutation (depth 0, Direct) native
+  fail cases=1: blood failure: assert failed in verify:verify.Proof.assert_proved (.tools/blood/pkg/verify/assert.blood:64)
+expected proved, got violated transport transport custom:transition 3: transport breaks transport custom:transition 3 after 3 steps
+
+  rerun: blood test 'changes.exhaust finite deck and expose a stale callback mutation' --engine native
+listed=0 picked=24 executed=24 passed=23 failed=1 skipped=0 refused=0

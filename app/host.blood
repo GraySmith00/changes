@@ -62,6 +62,9 @@ pub fn root(flag: u32) -> u32 {
     if flag == 1u32 {
         let empty: [u8; 1] = ['0']
         let scratch: [u8; 64] = [0u8; 64]
+        let probe = [0.0f32; 8]
+        let estimate = [0.0f64; 4]
+        let _ = bw_detect(probe,48000u32,mut estimate)
         let h = bw_open(empty)
         let _ = bw_mount(h, mut scratch)
         let _ = bw_event(h, 0u32, empty, mut scratch)

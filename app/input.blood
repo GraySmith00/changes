@@ -1,0 +1,236 @@
+namespace changes
+
+pub fn end_input(mut s: State, error: str) {
+    s.ear.status = 0
+    s.ear.error = error.clone()
+    s.ear.devices.clear()
+    s.ear.device = 0
+    s.ear.assess = false
+    s.ear.armed = false
+    s.ear.observations.clear()
+    s.ear.cluster = Cluster {}
+    s.ear.calibration = Calibration {}
+}
+
+pub fn input_message(mut s: State, id: u32, raw: str, mut c: web.Cmds<Msg>) -> bool {
+    match id {
+        0 => {
+            if raw.len()>1024 { return false }
+            let reading = std.json.decode<Reading>(raw) ?? return false
+            return receive(mut s,reading)
+        },
+        1 => {
+            if s.ear.status==0 { return false }
+            let devices = std.json.decode<Vec<str>>(raw) ?? return false
+            if devices.is_empty() || devices.len()>25 { return false }
+            s.ear.devices = move devices
+            if s.ear.device>=s.ear.devices.len() { s.ear.device = 0 }
+            if s.ear.status!=2 {
+                s.ear.status = 2
+                arm(mut s)
+            }
+        },
+        2 => {
+            end_input(mut s,raw)
+            if s.panel!=21 { s.notice = raw.clone() }
+        },
+        3 => end_input(mut s,"Input turned off when the page left the foreground."),
+        5 => calibrate(mut s,std.num.parse_f64(raw) ?? return false,mut c),
+        6 => {
+            if s.ear.status!=2 { return false }
+            let now = std.num.parse_f64(raw) ?? return false
+            s.ear.cluster = Cluster {}
+            s.ear.level = -100
+            s.ear.confidence = 0
+            if s.ear.calibration.active && now>s.ear.calibration.start+3.65 {
+                s.ear.calibration.active = false
+                s.ear.calibration.done = true
+            }
+            let _ = measure(mut s,now-0.2-s.ear.delay_ms.to_f64()/1000.0)
+        },
+        _ => return false
+    }
+    true
+}
+
+pub fn input_action(mut s: State, action: InputAction, mut c: web.Cmds<Msg>) {
+    match action {
+        .Enable => {
+            s.ear.status = 1
+            s.ear.armed = false
+            s.ear.error = ""
+            s.ear.cluster = Cluster {}
+            s.ear.paint = -10.0
+            c.port("app","capture ${s.ear.device}")
+        },
+        .Disable => {
+            if s.ear.calibration.active { c.port("app","stop") }
+            end_input(mut s,"")
+            c.port("app","disable")
+            checkpoint(mut s,mut c)
+        },
+        .Assess => {
+            s.ear.assess = !s.ear.assess
+            arm(mut s)
+        },
+        .Attack => s.ear.attack = !s.ear.attack,
+        .Calibrate => { if !running(s.clock) && s.ear.status==2 { c.port("app","calibrate") } },
+        .Apply => {
+            let cal = s.ear.calibration
+            if cal.done && cal.strikes>=3 {
+                s.ear.delay_ms = cal.sum/cal.strikes.to_i64()
+                s.ear.calibration = Calibration {}
+            }
+        },
+        .Clear => s.ear.result = Results {}
+    }
+}
+
+pub fn input_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) {
+    let n = std.num.parse_u64(value) ?? 0u64
+    match id {
+        70 => {
+            if n>=s.ear.devices.len() || s.ear.status!=2 { return }
+            s.ear.device = n
+            input_action(mut s,.Enable,mut c)
+        },
+        71 => s.ear.delay_ms = std.num.clamp(std.text.parse_i64(value) ?? 0i64,-500i64,500i64),
+        72 => s.ear.window_ms = std.num.clamp(n,80u64,300u64),
+        _ => ()
+    }
+}
+
+pub fn input_note(s: State) -> str {
+    let midi = s.ear.cluster.shown
+    if midi==0 { return "—" }
+    let t = tone_at(s.chart.segments[s.index].chord.tones,midi)
+    let pitch = if t is .Some(note) { note.pitch } else { tonic(midi) }
+    scientific(pitch,midi)
+}
+
+pub fn cents_text(cents: i64) -> str {
+    if cents>0 { "+$cents¢" } else { "$cents¢" }
+}
+
+pub fn input_summary(s: State) -> str {
+    let current = input_note(s)
+    let score = s.ear.result
+    if s.ear.assess { return "$current · ${score.hits}/${score.hits+score.misses}" }
+    if s.ear.cluster.shown==0 { "Listening" } else { "$current ${cents_text(s.ear.cluster.cents)}" }
+}
+
+priv fn possible_places(s: State) -> str {
+    let n = s.setup.neck
+    n.lo = 0
+    n.hi = n.frets-n.capo
+    n.strings = 63
+    let options = positions(n,s.ear.cluster.shown,true)
+    if options.is_empty() { return "Outside this instrument’s range." }
+    let names: Vec<str> = []
+    for pos in options { names.push("${pos.string}/${pos.fret}") }
+    "Possible string / fret · ${std.text.join(names,"   ·   ")}"
+}
+
+pub fn feedback_results(r: Results, mut v: web.View<Msg>) {
+    let total = r.hits+r.misses
+    v.div { v =>
+        v.class("totals results")
+        v.div { v => v.strong { v => v.text("${r.hits}/$total") }; v.small { v => v.text("Targets hit") } }
+        v.div { v => v.strong { v => v.text("${r.misses}") }; v.small { v => v.text("Missed") } }
+        v.div { v => v.strong { v => v.text("${r.excluded}") }; v.small { v => v.text("Excluded") } }
+    }
+    if !r.message.is_empty() {
+        v.p { v => v.class("last-attempt"); v.text(r.message) }
+        v.p { v => v.class("hint"); v.text("Guide tones hit · ${r.guides}. V7 sevenths resolving down to thirds · ${r.resolutions}.") }
+        button(mut v, "row", "restart", .Input(.Clear), "Clear this readout", "")
+    }
+}
+
+pub fn input_panel(s: State, mut v: web.View<Msg>) {
+    let ear = s.ear
+    span(mut v,"eyebrow","Experimental · one note at a time")
+    if ear.status==0 {
+        v.h3 { v => v.text("Listen to your guitar") }
+        v.p { v => v.text("Use headphones and play a single note close to your input. Backing tracks, chords and room noise can confuse the detector.") }
+        v.p { v => v.class("hint"); v.text("Only this tab processes the sound. No recording is saved or sent. Access ends when you disable it, switch tabs or leave.") }
+        if !ear.error.is_empty() { span(mut v,"error input-error",ear.error) }
+        button(mut v, "primary", "mic", .Input(.Enable), if ear.error.is_empty() { "Enable input" } else { "Try input again" }, "")
+        button(mut v, "row", "studio", .Open(0), "Keep practicing manually", "")
+        if !ear.result.message.is_empty() { feedback_results(ear.result,mut v) }
+        return
+    }
+    if ear.status==1 {
+        v.p { v => v.text("Waiting for microphone permission and a local input stream…") }
+        button(mut v, "row", "close", .Input(.Disable), "Cancel input", "")
+        return
+    }
+    v.div { v =>
+        v.class("row live-input")
+        v.strong { v => v.text("Listening locally") }
+        button(mut v, "soft", "close", .Input(.Disable), "Disable input", "")
+    }
+    labeled(mut v,70,"Input device",ear.devices,ear.device)
+    let pct = std.num.clamp(ear.level+60,0i64,60i64)*100/60
+    let meter = "width: $pct%"
+    v.div { v =>
+        v.class("meter-track")
+        v.attr("role","meter")
+        v.aria_label("Input level")
+        v.attr("aria-valuemin","-100")
+        v.attr("aria-valuemax","0")
+        v.attr("aria-valuenow","${ear.level}")
+        v.span { v => v.style_attr(meter) }
+    }
+    v.div { v =>
+        v.class("pitch-readout")
+        v.strong { v => v.text(input_note(s)) }
+        if ear.cluster.shown!=0 { span(mut v,"",cents_text(ear.cluster.cents)) }
+        v.small { v => v.text("${ear.level} dBFS · ${ear.confidence}% confidence") }
+    }
+    v.p { v =>
+        v.class("locations")
+        v.text(if ear.cluster.shown==0 { "Play a clear, steady note. Pitch alone cannot identify the string." } else { possible_places(s) })
+    }
+    v.h3 { v => v.text("Compare to a target") }
+    switcher(mut v,"Check target notes",ear.assess,.Input(.Assess))
+    if ear.assess {
+        if !assessment_available(s) {
+            v.p { v => v.text("Checking is paused. Turn Demo off and choose a single-note exercise with a playable route.") }
+        }
+        switcher(mut v,"Require a new attack",ear.attack,.Input(.Attack))
+        row_number(mut v,s.edit,72,"Timing window ± ms",ear.window_ms,80,300)
+        v.p { v => v.class("hint"); v.text("Exact octave within 45 cents and ±${ear.window_ms} ms of each change, capped at 45% of the shorter span. Two stable observations can hit. Uncertain or silent changes are excluded.") }
+        if !ear.attack { v.p { v => v.class("hint"); v.text("A sustained target can count through the next chord.") } }
+        feedback_results(ear.result,mut v)
+    } else {
+        v.p { v => v.class("hint"); v.text("Monitor only. Free improvisation receives no score.") }
+    }
+    v.h3 { v => v.text("Tuning & timing") }
+    row_number(mut v,s.edit,29,"A4 in Hz",s.setup.reference,400,480)
+    v.label { v =>
+        v.class("row")
+        v.text("Input delay in ms")
+        v.input { v =>
+            v.type_attr("number")
+            v.attr("name","input-delay")
+            v.attr("min","-500")
+            v.attr("max","500")
+            v.value_prop(if s.edit.id==71 { s.edit.value.clone() } else { "${ear.delay_ms}" })
+            v.on_input(.Editing(71))
+            v.aria_label("Input delay in ms")
+            v.on_change(.Field(71))
+        }
+    }
+    v.p { v => v.class("hint"); v.text("Positive values compensate for late input. For an estimate, stop playback, wear headphones and pluck on six clicks. Your own timing affects the estimate.") }
+    let cal = ear.calibration
+    if running(s.clock) { button(mut v, "row", "stop", .Stop, "Stop playback", "") }
+    else if cal.active { v.p { v => v.text("Play with each click · ${cal.strikes} matched") } }
+    else {
+        if cal.done {
+            if cal.strikes>=3 {
+                button(mut v, "row", "check", .Input(.Apply), "Use estimated delay · ${cal.sum/cal.strikes.to_i64()} ms", "")
+            } else { v.p { v => v.text("Fewer than three clicks matched. Try a stronger attack.") } }
+        }
+        button(mut v, "row", "metro", .Input(.Calibrate), "Calibrate with clicks", "")
+    }
+}

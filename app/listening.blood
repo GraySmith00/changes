@@ -1,0 +1,298 @@
+namespace changes
+
+// The capture boundary passes estimates and timestamps only. No device IDs,
+// samples or raw detector frames belong to Setup, a shared document or history.
+@derive(std.Json,Copy)
+pub struct Reading {
+    pub end: f64
+    pub half: f64
+    pub hz: f64
+    pub confidence: f64
+    pub rms: f64
+    pub recent: f64
+}
+
+@derive(Copy)
+pub struct Observed {
+    pub time: f64
+    pub midi: u64
+    pub onset: f64
+    pub attack: bool
+}
+
+@derive(Copy)
+pub struct Cluster {
+    pub candidate: u64 = 0
+    pub started: f64 = 0.0
+    pub count: u8 = 0
+    pub attack: bool = false
+    pub peak: f64 = -10.0
+    pub claimed: bool = false
+    pub last: f64 = -10.0
+    pub recent: f64 = 0.0
+    pub shown: u64 = 0
+    pub cents: i64 = 0
+}
+
+@derive(Copy)
+pub struct Calibration {
+    pub start: f64 = -10.0
+    pub active: bool = false
+    pub strikes: u64 = 0
+    pub sum: i64 = 0
+    pub last: u64 = 0
+    pub done: bool = false
+}
+
+pub struct Results {
+    pub hits: u64 = 0
+    pub misses: u64 = 0
+    pub excluded: u64 = 0
+    pub guides: u64 = 0
+    pub resolutions: u64 = 0
+    pub previous: u64 = 0
+    pub message: str = ""
+}
+
+pub struct Listener {
+    pub status: u64 = 0
+    pub error: str = ""
+    pub devices: Vec<str> = []
+    pub device: u64 = 0
+    pub confidence: u64 = 0
+    pub level: i64 = -100
+    pub reference: u64 = 440
+    pub delay_ms: i64 = 0
+    pub window_ms: u64 = 180
+    pub attack: bool = false
+    pub assess: bool = false
+    pub armed: bool = false
+    pub cursor: u64 = 0
+    pub cycle: u64 = 0
+    pub generation: u64 = 0
+    pub observations: Vec<Observed> = []
+    pub cluster: Cluster = Cluster {}
+    pub calibration: Calibration = Calibration {}
+    pub result: Results = Results {}
+    pub paint: f64 = -10.0
+}
+
+@derive(Copy,Eq,Show)
+pub enum InputAction { Enable, Disable, Assess, Attack, Calibrate, Apply, Clear }
+
+pub fn assessment_available(s: State) -> bool {
+    let lesson = s.setup.study.level
+    (lesson<=5 || lesson==10) && s.setup.preset!="stops" && s.setup.preset!="approach" && !s.setup.demo && s.setup.study.layer!=5 && !s.path.is_empty()
+}
+
+pub fn calibration_peak(mut calibration: Calibration, time: f64) {
+    let n = std.f64.round((time-calibration.start)/0.65)
+    if n<0.0 || n>5.0 || n.to_u64()+1<=calibration.last { return }
+    let delta = time-calibration.start-0.65*n
+    if std.f64.abs(delta)>0.3 { return }
+    calibration.strikes+=1
+    calibration.last = n.to_u64()+1
+    calibration.sum += std.f64.round(delta*1000.0).to_i64()
+}
+
+pub fn calibrate(mut s: State, now: f64, mut c: web.Cmds<Msg>) {
+    if s.ear.status!=2 || running(s.clock) { return }
+    let start = now+0.75
+    s.ear.calibration = Calibration { start,active: true }
+    let clicks: Vec<Sound> = []
+    for i in 0..6 {
+        clicks.push(Sound { t: start+i.to_f64()*0.65, d: 0.08,hz: 1170.0,v: 0.92,voice: 3,part: 5 })
+    }
+    send_levels(s,mut c)
+    c.port("app","audio ${std.json.encode(clicks)}")
+}
+
+// A resolved pitch needs two consecutive frames, a detected attack needs a
+// separate rise of the short-term envelope. Legato changes have no new pick.
+pub fn cluster(mut ear: Listener, reading: Reading) -> Option<Observed> {
+    let time = reading.end-reading.half-ear.delay_ms.to_f64()/1000.0
+    let edge = reading.end-0.006
+    let x = ear.cluster
+    let rising = reading.recent>0.007 && (x.recent<0.004 || reading.recent>x.recent*2.3) && edge-x.peak>0.095
+    if rising {
+        x.peak = edge
+        x.claimed = false
+        if ear.calibration.active { calibration_peak(mut ear.calibration,edge) }
+    }
+    if ear.calibration.active && edge>ear.calibration.start+3.65 {
+        ear.calibration.active = false
+        ear.calibration.done = true
+    }
+    x.recent = reading.recent
+    ear.confidence = std.f64.round(std.num.clamp(reading.confidence,0.0,1.0)*100.0).to_u64()
+    ear.level = std.f64.round(20.0*std.f64.log10(std.num.clamp(reading.rms,0.00001,1.0))).to_i64()
+    let precise = midi_value(reading.hz,ear.reference)
+    let pitch = std.f64.round(precise)
+    let cents = std.f64.round((precise-pitch)*100.0).to_i64()
+    let stable = reading.confidence>=0.85 && reading.rms>=0.004 && reading.recent>=0.0025 &&
+        pitch>=1.0 && pitch<=127.0 && cents>= -45 && cents<=45
+    if !stable {
+        x.count = 0
+        if time-x.last>0.12 || reading.recent<0.0025 { x.shown = 0 }
+        ear.cluster = x
+        return .None
+    }
+    let note = pitch.to_u64()
+    if x.candidate!=note || time-x.last>0.10 || x.count==0 || rising {
+        x.candidate = note
+        x.attack = !x.claimed && edge-x.peak<0.14
+        x.started = if x.attack { x.peak-ear.delay_ms.to_f64()/1000.0 } else { time }
+        x.count = 0
+    }
+    if x.count<2 { x.count+=1 }
+    x.last = time
+    if x.count>=2 {
+        x.shown = note
+        x.cents = cents
+        // An envelope rise can identify only one pick, even on quick slides.
+        if x.attack { x.claimed = true }
+    }
+    ear.cluster = x
+    if x.count<2 { return .None }
+    .Some(Observed { time, midi: note, onset: x.started, attack: x.attack })
+}
+
+pub fn arm(mut s: State) {
+    s.ear.armed = false
+    s.ear.observations.clear()
+    s.ear.result.previous = 0
+    if s.ear.status!=2 || !s.ear.assess || !assessment_available(s) || s.clock.waiting || !running(s.clock) { return }
+    let size = loop_beats(s)
+    let pos = std.num.max(s.clock.shown,0.0)
+    let cycle = std.f64.floor(pos/size).to_u64()
+    let at = s.first
+    while true {
+        let start = relative_pulse(s,at).to_f64()/840.0
+        if cycle.to_f64()*size+start>=pos-0.000001 { break }
+        if at==s.last { at = s.first; cycle+=1; break }
+        at = after_index(s,at)
+    }
+    if cycle>0 && !s.setup.loop_on { return }
+    s.ear.armed = true
+    s.ear.cursor = at
+    s.ear.cycle = cycle
+    s.ear.generation = s.clock.generation
+}
+
+@derive(Copy,Eq,Show)
+pub enum Outcome { Hit, Miss, Unclear }
+
+@derive(Copy,Show)
+pub struct Decision {
+    pub kind: Outcome
+    pub offset: i64 = 0
+    pub held: bool = false
+    pub actual: u64 = 0
+}
+
+// Single-note tasks only. Two resolved target estimates suffice. A miss
+// requires consistent evidence. Conflicting or missing observations abstain.
+pub fn evaluate(observations: [Observed], target: u64, time: f64, radius: f64, attack: bool) -> Decision {
+    let votes = 0u64
+    let evidence = 0u64
+    let first = 0u64
+    let mixed = false
+    let offset = 0i64
+    let held = false
+    for frame in observations {
+        if std.f64.abs(frame.time-time)>radius { continue }
+        evidence+=1
+        if first==0 { first = frame.midi }
+        if first!=frame.midi { mixed = true }
+        if frame.midi!=target { continue }
+        let fresh = frame.attack && std.f64.abs(frame.onset-time)<=radius
+        if attack && !fresh { continue }
+        votes+=1
+        held = frame.onset<time-radius
+        offset = std.f64.round((frame.onset-time)*1000.0).to_i64()
+    }
+    if votes>=2 { return Decision { kind: .Hit, offset, held, actual: target } }
+    if !mixed && evidence>=3 && votes==0 { return Decision { kind: .Miss, actual: first } }
+    Decision { kind: .Unclear }
+}
+
+priv fn record_decision(mut s: State, i: u64, verdict: Decision) {
+    let ch = s.chart.segments[i].chord
+    let target = s.path[i].midi
+    let missed = verdict.kind==.Miss
+    let label = "${symbol(ch)} · ${target_name(s,i)}"
+    let prev = before_index(s,i)
+    let score = s.ear.result
+    let where = if verdict.offset>0 { "+${verdict.offset} ms" } else { "${verdict.offset} ms" }
+    match verdict.kind {
+        .Hit => {
+            score.hits+=1
+            let role = role_at(ch,target)
+            if tone_at(ch.tones,target) is .Some(t) && (t.degree==3 || t.degree==7) { score.guides+=1 }
+            let before = s.chart.segments[prev].chord
+            if score.previous>0 && dominant(before) && (before.root.pc+5)%12==ch.root.pc &&
+                score.previous>target && score.previous<=target+2 {
+                if tone_at(before.tones,score.previous) is .Some(p) && p.degree==7 &&
+                    tone_at(ch.tones,target) is .Some(q) && q.degree==3 { score.resolutions+=1 }
+            }
+            score.message = "$label · $role · ${if verdict.held { "held" } else { where }}"
+        },
+        .Miss => {
+            score.misses+=1
+            if verdict.actual==target { score.message = "$label · pitch held, new attack needed" }
+            else { score.message = "$label wanted · heard ${scientific(tonic(verdict.actual),verdict.actual)}" }
+        },
+        .Unclear => { score.excluded+=1; score.message = "$label · insufficient evidence" }
+    }
+    score.previous = if verdict.kind==.Hit { target } else { 0 }
+    s.ear.result = move score
+    record_session(mut s,0)
+    if s.journal.open && !s.journal.log.entries.is_empty() {
+        let n = s.journal.log.entries.len()-1
+        s.journal.measured_dirty = true
+        if missed { s.journal.log.entries[n].misses+=1 }
+        else if verdict.kind==.Hit { s.journal.log.entries[n].hits+=1 }
+        else { s.journal.log.entries[n].excluded+=1 }
+    }
+}
+
+pub fn measure(mut s: State, through: f64) -> bool {
+    if !s.ear.armed || !running(s.clock) || s.clock.waiting || s.ear.generation!=s.clock.generation || !assessment_available(s) { return false }
+    let moved = false
+    let size = loop_beats(s)
+    for _n in 0..128 {
+        let i = s.ear.cursor
+        let at = s.ear.cycle.to_f64()*size+relative_pulse(s,i).to_f64()/840.0
+        let previous = before_index(s,i)
+        let left = s.chart.segments[previous].length.to_f64()/840.0
+        let right = s.chart.segments[i].length.to_f64()/840.0
+        let time = timestamp(s.clock,at)
+        let radius = std.num.min(s.ear.window_ms.to_f64()/1000.0,0.45*std.num.min(timestamp(s.clock,at+right)-time,time-timestamp(s.clock,at-left)))
+        if through<time+radius { break }
+        let result = evaluate(s.ear.observations,s.path[i].midi,time,radius,s.ear.attack)
+        record_decision(mut s,i,result)
+        moved = true
+        if i==s.last {
+            if !s.setup.loop_on { s.ear.armed = false; break }
+            s.ear.cursor = s.first
+            s.ear.cycle+=1
+        } else { s.ear.cursor = after_index(s,i) }
+    }
+    moved
+}
+
+pub fn receive(mut s: State, read: Reading) -> bool {
+    if s.ear.status!=2 || read.end<0.0 || !std.f64.is_finite(read.end) || !std.f64.is_finite(read.hz) { return false }
+    s.ear.reference = s.setup.reference
+    let observation = cluster(mut s.ear,read)
+    if s.ear.armed && running(s.clock) && observation is .Some(obs) {
+        s.ear.observations.push(obs)
+        if s.ear.observations.len()>80 { s.ear.observations = s.ear.observations.slice(40,81) }
+    }
+    let changed = measure(mut s,read.end-read.half-s.ear.delay_ms.to_f64()/1000.0)
+    if read.end-s.ear.paint>=0.12 && (s.panel==21 || s.panel==0) {
+        s.ear.paint = read.end
+        return true
+    }
+    changed
+}

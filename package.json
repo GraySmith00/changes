@@ -3,5 +3,11 @@
   "version":"1.0.0",
   "private":true,
   "type":"module",
+  "scripts":{
+    "start":"python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",
+    "build":". scripts/env.sh && scripts/b build",
+    "test":". scripts/env.sh && scripts/b check --all-errors && scripts/b lint app/ && scripts/b test --engine native app/ && scripts/b build && node tests/pitch.mjs && playwright test",
+    "package":"npm run build && python3 scripts/package.py"
+  },
   "devDependencies":{"@playwright/test":"1.66.1"}
 }

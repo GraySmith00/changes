@@ -1,0 +1,49 @@
+namespace changes
+
+priv fn signal(note: u64, rate: u64, level: f64, harmonic: f64, noise: f64, ornament: u64) -> Vec<f32> {
+    let samples: Vec<f32> = []
+    let seed = 32017u64
+    let phase = 0.0f64
+    let hz = frequency(note,440)
+    for i in 0..rate*86/1000 {
+        let time = i.to_f64()/rate.to_f64()
+        let inflection = match ornament {
+            1 => 18.0*std.f64.sin(6.28318530718*5.0*time),
+            2 => std.num.min(100.0,time*1200.0),
+            _ => 0.0
+        }
+        phase += 6.28318530718*hz*std.f64.exp2(inflection/1200.0)/rate.to_f64()
+        let gain = if ornament==3 { std.num.min(1.0,time*40.0) } else { 1.0 }
+        seed = seed*16807%2147483647
+        let random = seed.to_f64()/1073741824.0-1.0
+        let value = gain*level*(std.f64.sin(phase)+harmonic*std.f64.sin(phase*2.0)+0.1*std.f64.sin(phase*3.0))+noise*random
+        samples.push(value.to_f32())
+    }
+    samples
+}
+
+test "YIN measures guitar range across reference levels and rejects silence and noise" {
+    for rate in [44100u64,48000] {
+        for midi in 38..=88 {
+            for amp in [0.01f64,0.12,0.52] {
+                let e = yin(signal(midi,rate,amp,0.32,amp*0.02,0),rate)
+                assert e.confidence>0.9
+                assert std.f64.abs(midi_value(e.hz,440)-midi.to_f64())<0.08
+            }
+        }
+    }
+    assert yin(signal(64,48000,0.0,0.0,0.0,0),48000).hz==0.0
+    assert yin(signal(64,48000,0.0,0.0,0.2,0),48000).hz==0.0
+    assert yin(signal(64,48000,0.001,0.0,0.0,0),48000).hz==0.0
+    assert midi_value(432.0,432)==69.0
+}
+
+test "YIN tolerates a strong overtone, vibrato, attack and bend" {
+    for kind in 0..4 {
+        let e = yin(signal(53,48000,0.2,if kind==0 { 4.0 } else { 0.3 },0.005,kind),48000)
+        assert e.confidence>0.82
+        let note = midi_value(e.hz,440)
+        if kind==2 { assert note>53.1 && note<53.9 }
+        else { assert note>52.7 && note<53.3 }
+    }
+}

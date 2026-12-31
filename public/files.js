@@ -43,11 +43,11 @@ export function chartIO(op,arg,notify){
     case 'import': openFile(notify,12,32768);break
     case 'personal': location.assign(location.pathname);break
     case 'link': {
-      const [key,mode,meter,...rest]=arg.split(' ')
-      const data=rest.join(' ')
-      const a=JSON.parse(data).setup
+      const fields=JSON.parse(arg)
       const url=new URL(location.pathname,location.origin)
-      url.search=new URLSearchParams({v:1,p:a.preset,key,bpm:a.bpm,mode,line:a.line,meter,capo:a.neck.capo,d:data})
+      for(const key of ['v','p','key','bpm','mode','line','meter','capo','d']){
+        if(fields[key]) url.searchParams.set(key,fields[key])
+      }
       notify(11,0,url.href.length>5500?'':url.href)
       break
     }

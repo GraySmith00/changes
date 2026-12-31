@@ -49,8 +49,8 @@ pub fn show_scale(mut s: State, mut c: web.Cmds<Msg>) {
 pub fn explorer(s: State, mut v: web.View<Msg>) {
     v.div { v =>
         v.class("stack adjacent")
-        button(mut v,"soft","back","${symbol(s.chart.segments[preceding(s)].chord)}","Explore previous chord",.Previous)
-        button(mut v,"soft","right","${symbol(s.chart.segments[following(s)].chord)}","Explore next chord",.Next)
+        button(mut v, "soft", "back", .Previous, "${symbol(s.chart.segments[preceding(s)].chord)}", "Explore previous chord")
+        button(mut v, "soft", "right", .Next, "${symbol(s.chart.segments[following(s)].chord)}", "Explore next chord")
     }
     v.label { v =>
         v.text("Explore another chord")
@@ -74,7 +74,7 @@ pub fn explorer(s: State, mut v: web.View<Msg>) {
     v.div { v =>
         v.class("row audition")
         span(mut v,"big-symbol",symbol(ch))
-        button(mut v,"soft","volume","Listen","Listen to chord",.Listen(0))
+        button(mut v, "soft", "volume", .Listen(0), "Listen", "Listen to chord")
     }
     let mode = if s.setup.minor { "minor" } else { "major" }
     v.h3 { v => v.text("${spelled(ch.root)} ${QUALITIES[ch.quality]} · ${roman(ch,key)}") }
@@ -111,20 +111,20 @@ pub fn explorer(s: State, mut v: web.View<Msg>) {
         v.p { v => v.text("Color to try · ${std.text.join(tensions,", ")}. Let your ear decide which notes to sustain.") }
     }
     if s.scratch.trim().is_empty() {
-        button(mut v,"primary","range","Show chord scales on neck","",.ShowScale)
+        button(mut v, "primary", "range", .ShowScale, "Show chord scales on neck", "")
     } else {
         v.p { v => v.class("hint"); v.text("Starting a one-chord exercise replaces the current chart in the studio.") }
-        button(mut v,"primary","range","Start one-chord exercise","",.ShowScale)
+        button(mut v, "primary", "range", .ShowScale, "Start one-chord exercise", "")
     }
 }
 
 pub fn menu(s: State, mut v: web.View<Msg>) {
-    button(mut v,"row","studio","Studio","",.Open(0))
-    button(mut v,"row","book","Exercises","",.Open(5))
-    button(mut v,"row","list","Progressions","",.Open(10))
-    button(mut v,"row","compass","Explorer","",.Open(14))
-    button(mut v,"row","progress","Progress","",.Open(15))
-    button(mut v,"row","check","Reflect","",.Open(7))
-    button(mut v,"row","settings","Settings","",.Open(16))
-    if s.book.shared { button(mut v,"row","restart","Return to my setup","",.Book(.Personal)) }
+    button(mut v, "row", "studio", .Open(0), "Studio", "")
+    button(mut v, "row", "book", .Open(5), "Exercises", "")
+    button(mut v, "row", "list", .Open(10), "Progressions", "")
+    button(mut v, "row", "compass", .Open(14), "Explorer", "")
+    button(mut v, "row", "progress", .Open(15), "Progress", "")
+    button(mut v, "row", "check", .Open(7), "Reflect", "")
+    button(mut v, "row", "settings", .Open(16), "Settings", "")
+    if s.book.shared { button(mut v, "row", "restart", .Book(.Personal), "Return to my setup", "") }
 }

@@ -90,7 +90,11 @@ pub const LESSONS: [Lesson; 12] = [
 ]
 
 pub const HINTS: [str; 7] = ["Full path","Chord tones","Guide tones","Roots only","Brief preview","Reveal on demand","Chart only"]
-pub const MODES: [str; 4] = ["Guide line 1","Guide line 2","Nearest chord tone","Preferred resolution"]
+pub const MODES: [str; 5] = ["Guide line 1","Guide line 2","Nearest chord tone","Preferred resolution","Nearest guide tone"]
+
+pub fn strategy(a: Setup) -> u64 {
+    if a.line==3 && a.guides_only { 4 } else { a.line-1 }
+}
 
 pub fn start_lesson(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     if id==0 || id>12 { return }
@@ -132,25 +136,46 @@ pub fn faded(s: State) -> bool {
 }
 
 pub fn assistance(s: State) -> u64 {
-    if s.hidden { return 6 }
     if s.reveal { return 0 }
+    if s.hidden || s.setup.labels==5 { return 6 }
     if faded(s) { return 5 }
     s.setup.study.assist
 }
 
 pub fn visible_answer(s: State) -> bool {
     let aid = assistance(s)
-    aid==0 || (aid==4 && running(s.clock) && s.clock.beat+1==beats(s.setup.meter))
+    if aid!=4 { return aid==0 }
+    if s.clock.phase!=.Playing || s.clock.waiting || s.clock.shown<0.0 { return false }
+    if s.index==s.last && !s.setup.loop_on { return false }
+    // Preview the next target near each change, even twice in one bar.
+    let size = loop_beats(s)
+    let relative = s.clock.shown-std.f64.floor(s.clock.shown/size)*size
+    let part = s.chart.segments[s.index]
+    let end = (relative_pulse(s,s.index)+part.length).to_f64()/840.0
+    let remaining = end-relative
+    remaining>0.0 && remaining<=std.num.min(1.0,part.length.to_f64()/1680.0)
 }
 
 pub fn practice_cue(s: State) -> str {
     if s.path.is_empty() { return s.reason.clone() }
-    if assistance(s)==4 && visible_answer(s) {
+    let aid = assistance(s)
+    if (aid>=5 && s.setup.study.level!=12) || (aid==4 && !visible_answer(s)) {
+        return "Listen for the change. Sing the next note before you play it."
+    }
+    if aid==4 {
         let i = following(s)
         let p = s.path[i]
         return "Next, aim for ${target_name(s,i)} on string ${p.string}, fret ${p.fret}."
     }
-    if assistance(s)==3 && s.setup.study.roles==2 { return "Roots are landmarks. Find the third above each one." }
+    if aid==0 && s.setup.preset=="stops" { return double_cue(s) }
+    if aid==0 && s.setup.study.layer==5 { return arp_cue(s) }
+    if aid==3 && s.setup.study.roles==2 { return "Roots are landmarks. Find the third above each one." }
+    if s.setup.study.level==3 && s.setup.key!=0 && !s.reveal {
+        return "Compare the major and minor sevenths. Hear the half step between the first two targets."
+    }
+    if s.setup.study.level==1 && (s.setup.neck.tuning!=0 || s.setup.neck.capo>0) && !s.reveal {
+        return "Find each root on string 5. Land on beat one."
+    }
     if s.setup.study.level>0 && s.setup.study.level!=4 && !s.reveal {
         return LESSONS[s.setup.study.level-1].task.clone()
     }

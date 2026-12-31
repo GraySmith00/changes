@@ -12,7 +12,8 @@ pub fn visible_frets(s: State) -> (u64,u64) {
         capacity = std.num.min(capacity,dense)
     }
     if n.hi-n.lo<capacity { return (n.lo,n.hi) }
-    let center = if !s.path.is_empty() { s.path[s.index].fret } else { n.lo }
+    let target = if assistance(s)==4 && visible_answer(s) { following(s) } else { s.index }
+    let center = if !s.path.is_empty() { s.path[target].fret } else { n.lo }
     let start = if center<n.lo+capacity { n.lo } else { std.num.min(n.hi-capacity+1,center-capacity/2) }
     (start,start+capacity-1)
 }
@@ -37,32 +38,37 @@ pub fn detail(s: State, p: Position, scale_notes: [Tone]) -> str {
     "$part · ${role_at(ch,p.midi)} · key ${key_degree(scale_notes,p.midi)} · ${symbol(next)} → ${role_at(next,p.midi)}"
 }
 
-priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], selected: bool) {
+priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], context: [Tone], selected: bool, low: u64, order: [Position], partner_pos: Option<Position>) {
     let a = s.setup
     let ch = s.chart.segments[s.index].chord
     let tone = tone_at(ch.tones,pos.midi)
     let aid = assistance(s)
+    let labels = if s.reveal && a.labels==5 { 0u64 } else { a.labels }
     let next = tone_at(s.chart.segments[following(s)].chord.tones,pos.midi)
     let target_index = if aid==4 { following(s) } else { s.index }
-    let target = visible_answer(s) && !s.path.is_empty() && s.path[target_index]==pos
+    let primary = visible_answer(s) && !s.path.is_empty() && s.path[target_index]==pos
+    let target = primary || partner_pos==.Some(pos)
     let enabled = on_string(a.neck.strings,pos.string) && shape_ok(a,pos)
     let preview = aid==0 && a.preview && next.is_some()
-    let show = aid<5 && (aid!=4 || visible_answer(s)) && a.labels!=5 && enabled
-    let tip = if aid>=5 || a.labels==5 { "String ${pos.string}, fret ${pos.fret}" } else { detail(s,pos,keys) }
+    let show = aid<5 && (aid!=4 || visible_answer(s)) && labels!=5 && enabled
+    let tip = if aid>=5 || (aid==4 && !visible_answer(s)) { "String ${pos.string}, fret ${pos.fret}" } else { detail(s,pos,keys) }
+    let grip = show && aid==0 && shape_tone(a,pos)
+    if grip { tip.push(" · ${CAGED[a.neck.caged]} · key triad") }
     if aid==4 { tone = next }
     if tone is .Some(t) {
-        if (aid==2 && t.degree!=3 && t.degree!=7) || (aid==3 && t.degree!=1) ||
+        if (aid==0 && (a.study.roles&role_flag(t.degree))==0) ||
+            (aid==2 && t.degree!=3 && t.degree!=7) || (aid==3 && t.degree!=1) ||
             (aid==0 && a.study.layer==4 && t.degree!=1 && t.degree!=3 && t.degree!=5 && !target) {
             tone = .None
         }
     }
     v.button { v =>
-        v.class("cell s${pos.string}${active(selected)}${if enabled { "" } else { " dimmed" }}")
+        v.class("cell s${pos.string}${active(selected)}${if enabled { "" } else { " dimmed" }}${if grip { " grip" } else { "" }}")
         v.attr("data-string","${pos.string}")
         v.attr("data-fret","${pos.fret}")
         v.aria_label(if show && target { "Target · $tip" } else { tip.clone() })
         v.attr("data-detail",tip)
-        v.attr("tabindex",if target || ((!visible_answer(s) || s.path.is_empty()) && pos.string==1 && pos.fret==a.neck.lo) { "0" } else { "-1" })
+        v.attr("tabindex",if primary || ((!visible_answer(s) || s.path.is_empty()) && pos.string==1 && pos.fret==low) { "0" } else { "-1" })
         v.on_click(.Select(pos.string,pos.fret))
         if show && (tone.is_some() || preview) {
             let style = "marker"
@@ -70,7 +76,7 @@ priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], sele
             if tone is .Some(t) {
                 style.push(" ${color_class(t.degree)}")
                 if t.degree!=3 && t.degree!=7 && !target { style.push(" secondary") }
-                label = match a.labels {
+                label = match labels {
                     0 => spelled(t.pitch),
                     1 => degree_name(t),
                     2 => if tone_at(keys,pos.midi) is .Some(k) { degree_name(k) } else { "•" },
@@ -78,17 +84,31 @@ priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], sele
                 }
             } else if next is .Some(t) {
                 style.push(" ghost ${color_class(t.degree)}")
-                if a.labels<4 { label = spelled(t.pitch) }
+                if labels<4 { label = spelled(t.pitch) }
             }
             if target { style.push(" target") }
             if aid==0 && (a.preview || a.study.common) && tone.is_some() && next.is_some() { style.push(" common") }
-            if a.labels==3 { style.push(" pair") }
-            span(mut v,style,label)
+            if labels==3 { style.push(" pair") }
+            let rank = 0u64
+            for i in 0..order.len() { if order[i]==pos { rank = i+1 } }
+            if rank>0 {
+                v.span { v =>
+                    v.class(style)
+                    v.text(label)
+                    span(mut v,"arp-order","$rank")
+                }
+            } else {
+                if !order.is_empty() { style.push(" not-played") }
+                span(mut v,style,label)
+            }
+        } else if grip {
+            let name = if labels==2 { key_degree(keys,pos.midi) } else if labels==1 || labels>=4 { "" } else { spelled(key_spelling(pos.midi,tonic(a.key),keys)) }
+            span(mut v,"marker shape-note",name)
         } else if show && aid==0 && ((a.study.layer>=1 && a.study.layer<=3) || a.study.layer==6) &&
-            (a.study.layer==3 || tone_at(keys,pos.midi).is_some()) {
-            let name = spelled(key_spelling(pos.midi,tonic(a.key),keys))
-            span(mut v,"marker context",if a.labels>=4 { "" } else { name })
-        } else if pos.fret==0 {
+            (a.study.layer==3 || tone_at(context,pos.midi).is_some()) {
+            let name = spelled(key_spelling(pos.midi,tonic(a.key),context))
+            span(mut v,"marker context",if labels>=4 { "" } else { name })
+        } else if pos.fret==0 && aid<5 {
             span(mut v,"open-note",spelled(key_spelling(pos.midi,tonic(a.key),keys)))
         }
     }
@@ -111,6 +131,7 @@ pub fn legend(mut v: web.View<Msg>, s: State) {
 pub fn fretboard(s: State, mut v: web.View<Msg>) {
     let n = s.setup.neck
     let (low,high) = visible_frets(s)
+    let concealed = (s.hidden || s.setup.labels==5) && !s.reveal
     let a = s.setup
     let sid = match a.study.layer {
         1 => a.study.scale,
@@ -119,8 +140,16 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
         _ => if a.minor { 1u64 } else { 0u64 }
     }
     let key = if a.preset=="movingfive" || a.study.layer==6 { s.chart.segments[s.index].chord.root } else { tonic(s.setup.key) }
-    let keys = scale(key,sid)
+    let context = scale(key,sid)
+    let keys = scale(tonic(a.key),if a.minor { 1 } else { 0 })
     let opens = tuning(n)
+    let pair: Option<Position> = .None
+    let phrase: Vec<Position> = []
+    if !s.path.is_empty() && visible_answer(s) {
+        let i = if assistance(s)==4 { following(s) } else { s.index }
+        if a.preset=="stops" { pair = partner(a,s.chart.segments[i].chord,s.path[i]) }
+        else if a.study.layer==5 { phrase = arpeggio(a,s.chart.segments[i].chord,s.path[i]) }
+    }
     v.section { v =>
         v.class("fretboard")
         v.aria_label("Guitar fretboard")
@@ -129,15 +158,15 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
             v.div { v =>
                 v.class("tools")
                 select(mut v,7,"labels","Note labels",["Notes","Intervals","Key degrees","Note + interval","Markers","Hidden"],s.setup.labels)
-                button(mut v,"soft","range","$low–$high","Fret range",.Open(2))
-                button(mut v,"soft","layers","Layers","Fretboard layers",.Open(3))
-                button(mut v,"subtle eyes${active(s.hidden)}",if s.hidden { "blind" } else { "eye" },"",if s.hidden { "Show notes" } else { "Hide notes" },.Toggle(3))
+                button(mut v, "soft", "range", .Open(2), "$low–$high", "Fret range")
+                button(mut v, "soft", "layers", .Open(3), "Layers", "Fretboard layers")
+                button(mut v, "subtle eyes${active(concealed)}", if concealed { "blind" } else { "eye" }, .Toggle(3), "", if concealed { "Show notes" } else { "Hide notes" })
             }
             legend(mut v,s)
         }
         v.div { v =>
             v.class(if n.left { "neck lefty" } else { "neck" })
-            if a.study.arrows && visible_answer(s) && !s.path.is_empty() && a.labels!=5 {
+            if a.study.arrows && assistance(s)==0 && !s.path.is_empty() {
                 draw_line(s,low,high,mut v)
             }
             if low>0 {
@@ -159,7 +188,7 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
                     }
                     for string in 1..=6 {
                         let p = position(opens,n.capo,string,fret)
-                        marker(mut v,s,p,keys,s.picked==.Some(p))
+                        marker(mut v,s,p,keys,context,s.picked==.Some(p),low,phrase,pair)
                     }
                     span(mut v,"fret-num",if fret==0 { "0" } else { "$fret" })
                 }
@@ -174,12 +203,13 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
                     icon(mut v,"music")
                     v.text("${TUNING_NAMES[n.tuning]} tuning · ${n.frets} frets")
                     if n.capo>0 { v.text(" · Capo ${n.capo}") }
+                    if n.caged>0 && assistance(s)==0 && !concealed { v.text(" · ${CAGED[n.caged]} squares") }
                 }
             }
             if s.clock.loops>=2 && visible_answer(s) && !s.hidden && !s.reveal {
-                button(mut v,"plain memory","blind","Try it from memory","",.Toggle(18))
+                button(mut v, "plain memory", "blind", .Toggle(18), "Try it from memory", "")
             }
-            button(mut v,"plain","",if s.first!=0 || s.last+1!=s.chart.segments.len() { "Selected loop" } else { "Loop section" },"Loop section",.Open(4))
+            button(mut v, "plain", "", .Open(4), if s.first!=0 || s.last+1!=s.chart.segments.len() { "Selected loop" } else { "Loop section" }, "Loop section")
         }
     }
 }

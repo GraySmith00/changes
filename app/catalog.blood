@@ -4,22 +4,22 @@ pub fn catalog(s: State, mut v: web.View<Msg>) {
     let b = s.book
     v.div { v =>
         v.class("stack")
-        button(mut v,"primary","plus","New chart","",.Book(.New))
-        button(mut v,"soft","edit","Edit active","",.Open(1))
-        button(mut v,"soft","","Import JSON","",.Book(.Import))
+        button(mut v, "primary", "plus", .Book(.New), "New chart", "")
+        button(mut v, "soft", "edit", .Open(1), "Edit active", "")
+        button(mut v, "soft", "", .Book(.Import), "Import JSON", "")
     }
     labeled(mut v,40,"Collection",["All collections","My charts","Foundations","Blues","Jazz","Country & Western swing","Neo-soul & R&B","Modal & fusion"],b.filter)
     labeled(mut v,41,"Difficulty",LEVELS,b.level)
     if b.filter<=1 {
         v.h3 { v => v.text("My charts") }
         if b.saved.is_empty() { v.p { v => v.text("Charts you save on this device appear here.") } }
-        if b.deleted.is_some() { button(mut v,"soft","restart","Undo delete","",.Book(.Recover)) }
+        if b.deleted.is_some() { button(mut v, "soft", "restart", .Book(.Recover), "Undo delete", "") }
         for i in 0..b.saved.len() {
             let d = b.saved[i]
             v.div { v =>
                 v.class("row")
-                button(mut v,"saved","","${d.setup.name} · ${spelled(tonic(d.setup.key))}","Open ${d.setup.name}",.Book(.Load(i)))
-                button(mut v,"subtle","close","","Delete ${d.setup.name}",.Book(.Delete(i)))
+                button(mut v, "saved", "", .Book(.Load(i)), "${d.setup.name} · ${spelled(tonic(d.setup.key))}", "Open ${d.setup.name}")
+                button(mut v, "subtle", "close", .Book(.Delete(i)), "", "Delete ${d.setup.name}")
             }
         }
     }
@@ -49,13 +49,13 @@ pub fn catalog(s: State, mut v: web.View<Msg>) {
 pub fn preview_chart(s: State, mut v: web.View<Msg>) {
     let p = PRESETS[s.book.preview]
     let a = preset_setup(s.book.preview,s.book.key)
-    button(mut v,"plain","back","All progressions","",.Open(10))
+    button(mut v, "plain", "back", .Open(10), "All progressions", "")
     v.h3 { v => v.text(p.title) }
     v.p { v => v.text("${COLLECTIONS[p.collection]} · ${LEVELS[p.difficulty]} · ${p.bpm} BPM") }
     v.p { v => v.class("objective"); v.text(p.goal) }
     labeled(mut v,42,if p.minor { "Minor key" } else { "Major key" },["C","D♭","D","E♭","E","F","F♯","G","A♭","A","B♭","B"],s.book.key)
     span(mut v,"example",a.text)
-    button(mut v,"primary","studio","Use progression","",.Book(.Use))
+    button(mut v, "primary", "studio", .Book(.Use), "Use progression", "")
 }
 
 pub fn editor(s: State, mut v: web.View<Msg>) {
@@ -68,6 +68,9 @@ pub fn editor(s: State, mut v: web.View<Msg>) {
         v.value_prop(s.book.title)
         v.on_input(.Field(43))
     }
+    labeled(mut v,42,"Home note",["C","D♭","D","E♭","E","F","F♯","G","A♭","A","B♭","B"],s.book.key)
+    labeled(mut v,44,"Key for analysis",["Major","Minor"],if s.book.minor { 1 } else { 0 })
+    v.p { v => v.text("Keep the chords as written. Transpose later with Key in the studio.") }
     v.p { v => v.text("Separate bars with | and split a bar with a space. Add :2 to mark two beats.") }
     v.el("textarea") { v =>
         v.attr("maxlength","4096")
@@ -83,10 +86,10 @@ pub fn editor(s: State, mut v: web.View<Msg>) {
     else if chart.bars>0 { span(mut v,"preview",chart_text(chart)) }
     v.div { v =>
         v.class("stack")
-        button(mut v,"primary","","Use chart","",.Apply)
-        button(mut v,"soft","","Save chart","",.Book(.Save))
-        button(mut v,"soft","","Duplicate","",.Book(.Duplicate))
-        if !s.book.previous.is_empty() { button(mut v,"plain","restart","Undo","",.Book(.Undo)) }
+        button(mut v, "primary", "", .Apply, "Use chart", "")
+        button(mut v, "soft", "", .Book(.Save), "Save chart", "")
+        button(mut v, "soft", "", .Book(.Duplicate), "Duplicate", "")
+        if !s.book.previous.is_empty() { button(mut v, "plain", "restart", .Book(.Undo), "Undo", "") }
     }
     if chart.bars>0 {
         v.h3 { v => v.text("Measures · ${METERS[s.setup.meter]}") }
@@ -107,21 +110,21 @@ pub fn editor(s: State, mut v: web.View<Msg>) {
                         v.on_change(.Book(.Length(i)))
                     }
                 }
-                if !split { button(mut v,"plain","","Split","Split ${i+1}",.Book(.Split(i))) }
-                if i>0 { button(mut v,"subtle","back","","Move ${i+1} earlier",.Book(.Swap(i,i-1))) }
-                if i+1<chart.segments.len() { button(mut v,"subtle","right","","Move ${i+1} later",.Book(.Swap(i,i+1))) }
-                if chart.segments.len()>1 { button(mut v,"subtle","close","","Remove ${i+1}",.Book(.Remove(i))) }
+                if !split { button(mut v, "plain", "", .Book(.Split(i)), "Split", "Split ${i+1}") }
+                if i>0 { button(mut v, "subtle", "back", .Book(.Swap(i,i-1)), "", "Move ${i+1} earlier") }
+                if i+1<chart.segments.len() { button(mut v, "subtle", "right", .Book(.Swap(i,i+1)), "", "Move ${i+1} later") }
+                if chart.segments.len()>1 { button(mut v, "subtle", "close", .Book(.Remove(i)), "", "Remove ${i+1}") }
             }
         }
-        button(mut v,"plain","plus","Add bar","",.Book(.Add))
+        button(mut v, "plain", "plus", .Book(.Add), "Add bar", "")
     }
     v.h3 { v => v.text("Active exercise") }
     v.p { v => v.text("Apply or save your edits before sharing or exporting.") }
     v.div { v =>
         v.class("stack")
-        button(mut v,"soft","share","Share exercise","",.Book(.Share))
-        button(mut v,"soft","","Export JSON","",.Book(.Export))
-        button(mut v,"soft","","Import JSON","",.Book(.Import))
+        button(mut v, "soft", "share", .Book(.Share), "Share exercise", "")
+        button(mut v, "soft", "", .Book(.Export), "Export JSON", "")
+        button(mut v, "soft", "", .Book(.Import), "Import JSON", "")
     }
 }
 
@@ -141,6 +144,6 @@ pub fn share_panel(s: State, mut v: web.View<Msg>) {
             v.text("Copy link")
         }
     } else { v.p { v => v.text("For a long chart, use JSON export.") } }
-    button(mut v,"row","","Export JSON","",.Book(.Export))
-    button(mut v,"row","","Import JSON","",.Book(.Import))
+    button(mut v, "row", "", .Book(.Export), "Export JSON", "")
+    button(mut v, "row", "", .Book(.Import), "Import JSON", "")
 }

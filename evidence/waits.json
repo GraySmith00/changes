@@ -1,0 +1,74 @@
+[
+  {
+    "phase": "M0",
+    "wall": 372.882,
+    "callsStarted": 45,
+    "wallInCalls": 51.91,
+    "cumulativeInCalls": 51.91,
+    "wallOutsideCalls": 320.972
+  },
+  {
+    "phase": "M1",
+    "wall": 217.092,
+    "callsStarted": 10,
+    "wallInCalls": 4.921,
+    "cumulativeInCalls": 56.832,
+    "wallOutsideCalls": 212.171
+  },
+  {
+    "phase": "M2",
+    "wall": 870.219,
+    "callsStarted": 50,
+    "wallInCalls": 21.213,
+    "cumulativeInCalls": 78.045,
+    "wallOutsideCalls": 849.006
+  },
+  {
+    "phase": "change",
+    "wall": 37.251,
+    "callsStarted": 3,
+    "wallInCalls": 1.337,
+    "cumulativeInCalls": 79.382,
+    "wallOutsideCalls": 35.914
+  },
+  {
+    "phase": "M3",
+    "wall": 480.78,
+    "callsStarted": 27,
+    "wallInCalls": 14.42,
+    "cumulativeInCalls": 93.802,
+    "wallOutsideCalls": 466.36
+  },
+  {
+    "phase": "M4",
+    "wall": 685.681,
+    "callsStarted": 41,
+    "wallInCalls": 22.531,
+    "cumulativeInCalls": 116.332,
+    "wallOutsideCalls": 663.15
+  },
+  {
+    "phase": "M5",
+    "wall": 726.339,
+    "callsStarted": 46,
+    "wallInCalls": 19.121,
+    "cumulativeInCalls": 135.453,
+    "wallOutsideCalls": 707.218
+  },
+  {
+    "phase": "M6",
+    "wall": 3525.184,
+    "callsStarted": 299,
+    "wallInCalls": 165.38,
+    "cumulativeInCalls": 300.833,
+    "wallOutsideCalls": 3359.804
+  },
+  {
+    "phase": "handoff",
+    "wall": 849.02,
+    "callsStarted": 61,
+    "wallInCalls": 41.906,
+    "cumulativeInCalls": 342.74,
+    "wallOutsideCalls": 807.114
+  }
+]
