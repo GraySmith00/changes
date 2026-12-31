@@ -41,8 +41,9 @@ pub fn accompaniment(s: State) -> Vec<Strike> {
         prior = move chord
         let next = after_index(s,i)
         bass_part(mut notes,a,ch,s.chart.segments[next].chord,pulse,part.length)
-        if a.demo && !s.path.is_empty() {
-            demonstrate(s,i,mut notes)
+        if a.demo {
+            if is_tab(a) { tab_notes(s,i,mut notes) }
+            else if !s.path.is_empty() { demonstrate(s,i,mut notes) }
         }
     }
     notes
@@ -56,7 +57,7 @@ priv fn demonstrate(s: State, i: u64, mut notes: Vec<Strike>) {
     let pitch = s.path[i].midi
     let after = after_index(s,i)
     let next = s.path[after].midi
-    if a.preset=="stops" {
+    if double_stops(a) {
         if partner(a,part.chord,s.path[i]) is .Some(upper) {
             for midi in [pitch,upper.midi] {
                 attack(mut notes,pulse,part.length*9/10,frequency(midi,a.reference),0.78,2,4)
@@ -66,12 +67,14 @@ priv fn demonstrate(s: State, i: u64, mut notes: Vec<Strike>) {
     }
     if a.study.layer==5 {
         let phrase = arpeggio(a,part.chord,s.path[i])
-        let spacing = PPQ/subdivisions(a.meter)
         let step = 0u64
-        while step*spacing<part.length {
+        let offset = 0u64
+        while offset<part.length {
             let p = phrase[step%phrase.len()]
-            let length = std.num.min(spacing*4/5,part.length-step*spacing)
-            attack(mut notes,pulse+step*spacing,length,frequency(p.midi,a.reference),0.88,2,4)
+            let end = eighth_pulse(a,step+1)
+            let length = std.num.min((end-offset)*4/5,part.length-offset)
+            attack(mut notes,pulse+offset,length,frequency(p.midi,a.reference),0.88,2,4)
+            offset = end
             step+=1
         }
         return

@@ -111,7 +111,7 @@ pub fn explorer(s: State, mut v: web.View<Msg>) {
         v.p { v => v.text("Color to try · ${std.text.join(tensions,", ")}. Let your ear decide which notes to sustain.") }
     }
     if s.scratch.trim().is_empty() {
-        button(mut v, "primary", "range", .ShowScale, "Show chord scales on neck", "")
+        if !is_tab(s.setup) { button(mut v, "primary", "range", .ShowScale, "Show chord scales on neck", "") }
     } else {
         v.p { v => v.class("hint"); v.text("Starting a one-chord exercise replaces the current chart in the studio.") }
         button(mut v, "primary", "range", .ShowScale, "Start one-chord exercise", "")
@@ -119,8 +119,9 @@ pub fn explorer(s: State, mut v: web.View<Msg>) {
 }
 
 pub fn menu(s: State, mut v: web.View<Msg>) {
-    button(mut v, "row", "studio", .Open(0), "Studio", "")
+    button(mut v, "row", "studio", .Tab(.Studio), "Studio", "")
     button(mut v, "row", "book", .Open(5), "Exercises", "")
+    button(mut v, "row", "tabs", if is_tab(s.setup) { .Open(22) } else { .Tab(.Resume) }, "Solo tabs", "")
     button(mut v, "row", "list", .Open(10), "Progressions", "")
     button(mut v, "row", "compass", .Open(14), "Explorer", "")
     button(mut v, "row", "progress", .Open(15), "Progress", "")

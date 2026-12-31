@@ -28,6 +28,7 @@ pub struct History {
 pub struct Backup {
     pub v: u64
     pub personal: Document
+    pub other: Option<Document> = .None
     pub charts: Vec<Document>
     pub history: History
 }
@@ -69,7 +70,7 @@ pub fn valid_history(log: History) -> bool {
     if log.v!=1 || log.entries.len()>4096 { return false }
     for run in log.entries {
         if !civil(run.day) || run.ms>604800000 || run.name.trim().is_empty() || run.name.len()>120 ||
-            run.level>12 || run.key>11 || run.bpm<30 || run.bpm>300 || run.aid>6 || run.rating>3 ||
+            run.level>LESSONS.len()+SOLOS.len() || run.key>11 || run.bpm<30 || run.bpm>300 || run.aid>6 || run.rating>3 ||
             run.transition.len()>128 || run.hits>10000000 || run.misses>10000000 || run.excluded>10000000 { return false }
     }
     true
@@ -80,6 +81,7 @@ pub fn read_backup(raw: str) -> Option<Backup> {
     let data = std.json.decode<Backup>(raw) ?? return .None
     if data.v!=1 || !valid_history(data.history) || data.charts.len()>64 { return .None }
     if validated(std.json.encode(data.personal)).is_none() { return .None }
+    if data.other is .Some(d) && validated(std.json.encode(d)).is_none() { return .None }
     for chart in data.charts { if validated(std.json.encode(chart)).is_none() { return .None } }
     .Some(move data)
 }
@@ -167,6 +169,11 @@ pub fn local_message(mut s: State, id: u32, raw: str, mut c: web.Cmds<Msg>) {
         6 => s.journal.install = std.num.min(2u64,std.num.parse_u64(raw) ?? 0u64),
         7 => s.journal.update = true,
         8 => checkpoint(mut s,mut c),
+        9 => {
+            if !s.book.shared && validated(raw) is .Some(d) && is_tab(d.setup)!=is_tab(s.setup) {
+                s.other = .Some(move d)
+            }
+        },
         _ => ()
     }
 }
@@ -175,7 +182,7 @@ pub fn local_action(mut s: State, action: LocalAction, mut c: web.Cmds<Msg>) {
     match action {
         .Export => {
             checkpoint(mut s,mut c)
-            let backup = Backup { v: 1, personal: document(s), charts: s.book.saved.clone(), history: s.journal.log.clone() }
+            let backup = Backup { v: 1, personal: document(s), other: s.other.clone(), charts: s.book.saved.clone(), history: s.journal.log.clone() }
             c.port("app","backup ${std.json.encode(backup)}")
         },
         .Import => c.port("app","restore"),

@@ -1,6 +1,6 @@
 import {download, openFile} from './files.js'
 
-const keys=['changes.setup','changes.charts','changes.history','changes.reflections']
+const keys=['changes.setup','changes.charts','changes.history','changes.other','changes.reflections']
 const dateCode=d=>d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()
 
 function calendar(notify) {
@@ -21,6 +21,7 @@ function store(notify,key,data) {
 // earlier writes on a quota failure. Never clear unrelated origin storage.
 function replace(notify,backup) {
   const values=backup?[backup.personal,backup.charts,backup.history].map(x=>JSON.stringify(x)):[]
+  if(backup?.other) values.push(JSON.stringify(backup.other))
   let old
   try {
     old=keys.map(k=>localStorage.getItem(k))
@@ -41,6 +42,8 @@ function replace(notify,backup) {
 export function hydrateLocal(notify) {
   calendar(notify)
   try {
+    const other=localStorage.getItem(keys[3])
+    if(other&&other.length<=32768) notify(15,9,other)
     const data=localStorage.getItem(keys[2])
     if(data) notify(15,1,data.length<=2097152?data:'?')
   } catch {notify(15,3,'')}
@@ -50,6 +53,7 @@ export function hydrateLocal(notify) {
 export function dataIO(op,arg,notify) {
   switch(op){
     case 'save': store(notify,keys[0],arg);break
+    case 'other': store(notify,keys[3],arg);break
     case 'history': store(notify,keys[2],arg);break
     case 'backup': download(arg,'changes-backup.json');break
     case 'restore': openFile(notify,15,4194304,2);break

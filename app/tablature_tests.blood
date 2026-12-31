@@ -1,0 +1,267 @@
+namespace changes
+
+test "all written solos keep their contour, chord spelling, timing and playable fingering in every key" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    for i in 0..SOLOS.len() {
+        let source = make_tab(tab_setup(i,0))
+        assert !source.bars.is_empty()
+        for key in 0..12 {
+            let a = tab_setup(i,key)
+            assert valid_setup(a)
+            replace_chart(mut s,a.clone(),0,128,mut c)
+            assert !assessment_available(s)
+            assert s.tab.bars.len()==s.chart.segments.len()
+            assert s.tab.bars.len()==s.chart.bars
+            for pair in study_pairs(i) {
+                assert pair.first+1<s.chart.bars && pair.head>0 && pair.tail>0
+                assert pair.tail<=s.tab.bars[pair.first].notes.len()
+                assert pair.head<=s.tab.bars[pair.first+1].notes.len()
+                assert pair_line(s,pair).contains(" → ")
+            }
+            let low = 100u64
+            let high = 0u64
+            let introduced = 0u64
+            let played = 0u64
+            let added = 0u64
+            let previous = Position { string:0, fret:0, midi:0 }
+            for j in 0..s.tab.bars.len() {
+                let measure = s.tab.bars[j]
+                let ch = s.chart.segments[j].chord
+                let end = 0u64
+                for k in 0..measure.notes.len() {
+                    let n = measure.notes[k]
+                    let p = n.pos
+                    assert n.slot>=end && n.length>=1 && n.slot+n.length<=8
+                    end = n.slot+n.length
+                    assert p.string>=1 && p.string<=6 && p.fret<=a.neck.frets
+                    assert position(tuning(a.neck),a.neck.capo,p.string,p.fret)==p
+                    assert p.midi%12==n.pitch.pc
+                    if distance(previous.midi,p.midi)==1 {
+                        assert previous.string==p.string && distance(previous.fret,p.fret)==1
+                    }
+                    previous=p
+                    let delta = p.midi+48-source.bars[j].notes[k].pos.midi
+                    if added==0 { added=delta }
+                    assert added==delta && delta%12==key
+                    low=std.num.min(low,p.fret)
+                    high=std.num.max(high,p.fret)
+                    if n.technique<=2 {
+                        let t = tone_at(ch.tones,p.midi)
+                        assert t.is_some()
+                        if t is .Some(tone) { assert n.pitch==tone.pitch }
+                    }
+                    if n.technique==3 { assert tone_at(scale(tonic(key),0),n.pitch.pc).is_some() }
+                    if n.technique==5 { assert (n.pitch.pc+12-ch.root.pc)%12==2 }
+                    let onset = j*4*PPQ+eighth_pulse(a,n.slot)
+                    let duration = (eighth_pulse(a,end)-eighth_pulse(a,n.slot))*93/100
+                    let matches = 0u64
+                    for e in s.score {
+                        if e.part==4 && e.pulse==onset {
+                            assert e.hz==frequency(p.midi,a.reference)
+                            assert e.duration==duration
+                            matches+=1
+                        }
+                    }
+                    assert matches==1
+                    introduced+=1
+                }
+            }
+            for e in s.score { if e.part==4 { played+=1 } }
+            assert played==introduced
+            assert high-low<=6
+        }
+    }
+}
+
+test "arpeggios spell each chord, then guide tones lead across the bar line" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    tab_action(mut s,.Choose(0),mut c)
+    for i in 0..4 {
+        let notes = s.tab.bars[i].notes
+        assert notes.len()==4
+        for j in 0..4 {
+            assert notes[j].slot==j*2 && notes[j].length==2
+            let tone = s.chart.segments[i].chord.tones[if i==3 { 3-j } else { j }]
+            assert notes[j].pitch==tone.pitch
+        }
+    }
+    tab_action(mut s,.Choose(1),mut c)
+    for i in 0..2 {
+        let end = s.tab.bars[i].notes[3].pos
+        let start = s.tab.bars[i+1].notes[0].pos
+        assert end.midi==start.midi+1
+        assert end.string==start.string && end.fret==start.fret+1
+    }
+}
+
+test "trade bars, chart only, swing timing, custom ranges and restored workspaces" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    let _ = on(mut s,.Line(3),"",mut c)
+    let _ = on(mut s,.Select(3,5),"",mut c)
+    let _ = on(mut s,.Isolate(2),"",mut c)
+    let before = document(s)
+    tab_action(mut s,.Choose(7),mut c)
+    assert s.tab.bars.len()==12
+    assert eighth_pulse(s.setup,1)==560
+    s.clock.shown = 0.61
+    assert tab_cursor(s)==0
+    s.clock.shown = 0.70
+    assert tab_cursor(s)==1
+    s.first=10
+    s.last=1
+    tab_action(mut s,.Pass(TRADE),mut c)
+    let lead = 0u64
+    for note in s.score {
+        if note.part==4 {
+            assert note.pulse/(4*PPQ)%2==0 && note.pulse<16*PPQ
+            lead+=1
+        }
+    }
+    assert lead==s.tab.bars[0].notes.len()+s.tab.bars[10].notes.len()
+    tab_action(mut s,.Pass(IMPROVISE),mut c)
+    assert !s.setup.demo && !s.score.is_empty()
+    for note in s.score { assert note.part!=4 }
+    let backing = s.score.clone()
+    tab_action(mut s,.Vary,mut c)
+    assert s.setup.study.solo_prompt==1 && s.score==backing
+    let after = document(s)
+    assert validated(std.json.encode(after))==.Some(after.clone())
+    tab_action(mut s,.Studio,mut c)
+    assert before==document(s)
+    tab_action(mut s,.Resume,mut c)
+    assert after==document(s)
+    start_lesson(mut s,4,mut c)
+    assert !is_tab(s.setup) && s.tab.bars.is_empty()
+    tab_action(mut s,.Resume,mut c)
+    assert after==document(s)
+}
+
+test "technique layers retain their original attacks without disturbing the band" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    tab_action(mut s,.Choose(5),mut c)
+    let full = s.score.clone()
+    tab_action(mut s,.Highlight(2),mut c)
+    assert s.score==full
+    tab_action(mut s,.Isolate,mut c)
+    let targets = s.score.clone()
+    assert changed_channels(full,targets)==16
+    let attacks = 0u64
+    for e in targets {
+        if e.part!=4 { continue }
+        assert e.pulse%(4*PPQ)==0
+        attacks+=1
+    }
+    assert attacks==5
+    tab_action(mut s,.Highlight(5),mut c)
+    assert s.tab.highlight==18 && s.setup.study.solo_parts==18
+    assert changed_channels(targets,s.score)==16
+    attacks = 0
+    for e in s.score {
+        if e.part!=4 { continue }
+        let present = false
+        for original in full { if e==original { present=true; break } }
+        assert present
+        attacks+=1
+    }
+    assert attacks==9
+    let d = document(s)
+    let link = share_link(d,"C","tabs")
+    assert parse_link(std.json.encode(link))==.Some(d.clone())
+    tab_action(mut s,.Studio,mut c)
+    tab_action(mut s,.Resume,mut c)
+    assert s.tab.highlight==18 && s.setup.study.solo_parts==18
+    tab_action(mut s,.Highlight(0),mut c)
+    assert s.score==full
+    tab_action(mut s,.Highlight(6),mut c)
+    tab_action(mut s,.Isolate,mut c)
+    tab_action(mut s,.Pass(TRADE),mut c)
+    assert s.setup.study.solo_parts==0 && s.tab.highlight==0
+    assert !includes_technique(s.tab.techniques,5)
+    s.setup.study.solo_parts=32
+    assert !valid_setup(s.setup)
+}
+
+test "tab links and backups reject mismatched charts or impossible pass settings" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    tab_action(mut s,.Choose(5),mut c)
+    let d = document(s)
+    let link = share_link(d,"C","tabs")
+    assert link.d.is_empty() && parse_link(std.json.encode(link))==.Some(d.clone())
+    tab_action(mut s,.Pass(TRADE),mut c)
+    let custom = document(s)
+    let data = share_link(custom,"C","tabs")
+    assert !data.d.is_empty() && parse_link(std.json.encode(data))==.Some(custom.clone())
+    let copy = Backup { v:1, personal:custom.clone(), other:s.other.clone(), charts:[], history:History { v:1 } }
+    assert read_backup(std.json.encode(copy)).is_some()
+    d.setup.text = STANDARD_CHART
+    assert validated(std.json.encode(d)).is_none()
+    custom.setup.study.assist=IMPROVISE
+    assert validated(std.json.encode(custom)).is_none()
+    custom.setup.demo=false
+    custom.setup.meter=1
+    assert validated(std.json.encode(custom)).is_none()
+    custom.setup.meter=0
+    custom.setup.study.solo_prompt=3
+    assert validated(std.json.encode(custom)).is_none()
+}
+
+test "studio arpeggios follow the active loop, physical constraints and feel" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    let a = Setup {
+        name:"Two changes",preset:"custom",text:"| Am7 D7 | Gmaj7 | Cmaj7 |",bpm:68,
+        neck:Neck {lo:3,hi:10,strings:15}, band:Ensemble {groove:3},
+        study:Study {roles:10,fade:1,assist:6}, guides_only:true,labels:5
+    }
+    replace_chart(mut s,a.clone(),0,1,mut c)
+    tab_action(mut s,.Choose(4),mut c)
+    practice_arpeggios(mut s,mut c)
+    assert s.setup.bpm==68 && s.first==0 && s.last==1 && s.setup.neck==a.neck
+    assert s.setup.study.layer==5 && assistance(s)==0 && s.setup.demo && valid_setup(s.setup)
+    let count = 0u64
+    for e in s.score {
+        if e.part!=4 { continue }
+        let i = count/4
+        let phrase = arpeggio(s.setup,s.chart.segments[i].chord,s.path[i])
+        assert phrase.len()==4
+        let p = phrase[count%4]
+        assert e.pulse==count/2*PPQ+count%2*560
+        assert e.hz==frequency(p.midi,s.setup.reference) && p.string<=4 && p.fret>=3 && p.fret<=10
+        count+=1
+    }
+    assert count==8
+    let stops = preset_setup(26,0)
+    replace_chart(mut s,move stops,0,128,mut c)
+    assert double_stops(s.setup)
+    practice_arpeggios(mut s,mut c)
+    assert !double_stops(s.setup) && !s.path.is_empty()
+    assert practice_cue(s).contains("eighth notes")
+    s.setup.meter=2
+    assert eighth_pulse(s.setup,1)==280 && eighth_pulse(s.setup,3)==840
+}
+
+test "tabs refinger for retuning and capo, and fail clearly when the register is impossible" {
+    let a = tab_setup(6,7)
+    for n in 0..7 {
+        a.neck.tuning=n
+        a.neck.capo=3
+        a.neck.hi=19
+        let tab = make_tab(a)
+        assert tab.bars.len()==8
+        for b in tab.bars {
+            for note in b.notes {
+                let p = note.pos
+                assert p.fret<=19
+                assert p==position(tuning(a.neck),3,p.string,p.fret)
+                assert note.pitch.pc==p.midi%12
+            }
+        }
+    }
+    a.neck = Neck { tuning:7, custom:"48 48 48 48 48 48", capo:11, frets:12, hi:1 }
+    assert make_tab(a).bars.is_empty()
+}

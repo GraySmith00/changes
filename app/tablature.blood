@@ -1,0 +1,306 @@
+namespace changes
+
+pub const TECHNIQUES: [str;6] = ["Arpeggio","Target","Motif","Passing tone","Approach","9th"]
+pub const TECHNIQUE_TIPS: [str;6] = [
+    "Pick the chord tones one at a time. Try reversing two notes.",
+    "Sing this landing first. Keep it in place while you change the lead-in.",
+    "Keep the timing of this short idea and answer with different pitches.",
+    "Move by scale step between chord tones. Keep this note light.",
+    "Hear where the tension resolves. Try the landing alone, then add the pickup.",
+    "Let the 9th ring against the chord, then compare it with the root."
+]
+
+@derive(Copy, Eq, Show)
+pub struct TabNote {
+    pub pitch: Pitch
+    pub pos: Position
+    pub slot: u64
+    pub length: u64
+    pub technique: u64
+}
+
+pub struct TabBar {
+    pub notes: Vec<TabNote> = []
+    pub cue: str
+}
+
+pub struct Tablature {
+    pub bars: Vec<TabBar> = []
+    pub techniques: u64 = 0
+    pub highlight: u64 = 0
+    pub inspected: u64 = 999
+}
+
+@derive(Copy, Eq, Show)
+pub enum TabAction {
+    Studio, Resume, Choose(u64), Pass(u64), Vary, Pair(u64), Inspect(u64), Highlight(u64), Isolate, Labels, Standard
+}
+
+pub fn includes_technique(mask: u64, kind: u64) -> bool {
+    (mask & (1u64 << kind.to_u8()))!=0
+}
+
+pub fn is_tab(a: Setup) -> bool { a.study.level>LESSONS.len() }
+pub fn tab_index(a: Setup) -> u64 { a.study.level-LESSONS.len()-1 }
+
+pub fn tab_setup(i: u64, key: u64) -> Setup {
+    let item = SOLOS[i]
+    let chart = parse_chart(item.chart,0)
+    shift_chart(mut chart,tonic(0),tonic(key))
+    Setup {
+        name: item.name.clone(), preset: item.id.clone(), key, bpm: item.tempo, demo: true,
+        text: chart_text(chart), study: Study { level: LESSONS.len()+i+1 },
+        band: Ensemble { groove: item.groove, piano: if i>=DRILLS { 1 } else { 0 } }
+    }
+}
+
+// A written line is tied to its own chords, bar lengths and key. Never pair
+// an imported chart with incompatible notes, even if it has a known ID.
+pub fn valid_tab(a: Setup) -> bool {
+    let parts = a.study.solo_parts
+    if !is_tab(a) { return parts==0 && a.study.solo_prompt==0 }
+    let i = tab_index(a)
+    let pass = a.study.assist
+    i<SOLOS.len() && a.meter==0 && a.line==1 && !a.minor && a.preset==SOLOS[i].id &&
+        a.text==tab_setup(i,a.key).text && (pass==LEARN || pass==TRADE || pass==IMPROVISE) &&
+        (pass!=IMPROVISE || (!a.demo && parts==0)) && a.labels<=1 && a.study.fade==0 &&
+        (a.study.solo_prompt==0 || (pass==IMPROVISE && a.study.solo_prompt<=SOLOS[i].variations.len())) &&
+        (parts==0 || (parts & make_tab(a).techniques)==parts)
+}
+
+priv fn technique(code: u8) -> u64 {
+    match code { 'a'=>0, 't'=>1, 'm'=>2, 'p'=>3, 'c'=>4, 'n'=>5, _=>6 }
+}
+
+// Parse only the authored notation. The pitch spelling survives a key change,
+// and durations end at the next attack, an explicit rest or the bar line.
+priv fn read_bar(b: WrittenBar, key: u64) -> Option<TabBar> {
+    let slots = b.notes.split(" ")
+    if slots.len()!=8 { return .None }
+    let result = TabBar { cue: b.cue.clone() }
+    let i = 0u64
+    while i<8 {
+        let token = slots[i]
+        let end = i+1
+        while end<8 && slots[end]=="-" { end+=1 }
+        if token!="r" {
+            if token.len()<3 { return .None }
+            let kind = technique(token.byte(0))
+            if kind>=TECHNIQUES.len() { return .None }
+            let name = token[1..token.len()-1].clone()
+            let .Some(p) = parse_pitch(name) else { return .None }
+            let oct = std.num.parse_u64(token[token.len()-1..token.len()]) ?? return .None
+            let pitch = from_tonic(p,tonic(0),tonic(key))
+            let pos = Position { string: 0, fret: 0, midi: 12*(oct+1)+p.pc+key }
+            result.notes.push(TabNote { pitch, pos, slot:i, length:end-i, technique:kind })
+        }
+        i = end
+    }
+    if result.notes.is_empty() { return .None }
+    .Some(move result)
+}
+
+// Fit the entire melody in one register, so a retuning or transposition
+// can never silently flip the direction of a phrase. Prefer a compact
+// hand position near fret 5. Tab uses the whole physical instrument.
+priv fn nearest_fret(opens: [u64;6], n: Neck, midi: u64, center: u64) -> Position {
+    let best = Position { string:0, fret:0, midi }
+    let cost = IMPOSSIBLE
+    for string in 1..=6 {
+        let open = opens[6-string]+n.capo
+        if midi<open || midi>open+n.frets-n.capo { continue }
+        let fret = midi-open
+        let gap = distance(fret,center)
+        if gap<cost {
+            cost = gap
+            best = Position { string,fret,midi }
+        }
+    }
+    best
+}
+
+priv fn fit_tab(n: Neck, mut bars: Vec<TabBar>) -> bool {
+    let opens = tuning(n)
+    let top = n.frets-n.capo
+    let best = IMPOSSIBLE
+    let shift = 0u64
+    let center = 0u64
+    // The offset is biased by five octaves to keep subtraction unsigned.
+    for octave_shift in 0..=11 {
+        let bias = octave_shift*12
+        for hand in 0..=top {
+            let cost = distance(5,hand)*4+distance(60,bias)
+            let previous = Position { string:0, fret:0, midi:0 }
+            for measure in bars {
+                for note in measure.notes {
+                    if note.pos.midi+bias<60 { cost = IMPOSSIBLE; break }
+                    let p = nearest_fret(opens,n,note.pos.midi+bias-60,hand)
+                    if p.string==0 { cost=IMPOSSIBLE; break }
+                    let reach = distance(p.fret,hand)
+                    cost+=reach*reach
+                    // Keep half-step resolutions on adjacent frets when
+                    // the whole phrase can still fit a compact position.
+                    if previous.string!=p.string && distance(previous.midi,p.midi)==1 { cost+=36 }
+                    previous = p
+                    if reach>2 { cost+=10*(reach-2) }
+                    if p.fret==0 { cost+=3 }
+                }
+                if cost>=best { break }
+            }
+            if cost<best { best=cost; shift=bias; center=hand }
+        }
+    }
+    if best==IMPOSSIBLE { return false }
+    for measure in mut bars {
+        for note in mut measure.notes {
+            note.pos = nearest_fret(opens,n,note.pos.midi+shift-60,center)
+        }
+    }
+    true
+}
+
+pub fn make_tab(a: Setup) -> Tablature {
+    let result = Tablature { highlight:a.study.solo_parts }
+    for b in written_solo(tab_index(a)) {
+        let .Some(measure) = read_bar(b,a.key) else { return Tablature {} }
+        if !tab_answer(a,result.bars.len()) {
+            for note in measure.notes { result.techniques |= 1u64<<note.technique.to_u8() }
+        }
+        result.bars.push(move measure)
+    }
+    if !fit_tab(a.neck,mut result.bars) { result.bars.clear() }
+    move result
+}
+
+pub fn tab_answer(a: Setup, i: u64) -> bool {
+    a.study.assist==IMPROVISE || (a.study.assist==TRADE && i%2==1)
+}
+
+pub fn tab_cursor(s: State) -> u64 {
+    if s.clock.shown<0.0 { return 0 }
+    let pulse = (s.clock.shown*840.0).to_u64()%(4*PPQ)
+    pulse/PPQ*2+if pulse%PPQ>=offbeat(s.setup) { 1 } else { 0 }
+}
+
+pub fn tab_notes(s: State, i: u64, mut notes: Vec<Strike>) {
+    let a = s.setup
+    if i>=s.tab.bars.len() || tab_answer(a,i) { return }
+    let origin = relative_pulse(s,i)
+    for note in s.tab.bars[i].notes {
+        if a.study.solo_parts!=0 && !includes_technique(a.study.solo_parts,note.technique) { continue }
+        let start = eighth_pulse(a,note.slot)
+        let end = eighth_pulse(a,note.slot+note.length)
+        let volume = if note.technique==1 { 1.0 } else if note.slot%2==0 { 0.91 } else { 0.78 }
+        attack(mut notes,origin+start,(end-start)*93/100,frequency(note.pos.midi,a.reference),volume,2,4)
+    }
+}
+
+// Keep the two workspaces independent. Browsing a tab must not replace a
+// half-finished studio exercise, its loop selection or its anchor.
+pub fn remember_workspace(mut s: State, next: Setup, mut c: web.Cmds<Msg>) {
+    if is_tab(s.setup)!=is_tab(next) {
+        let other = document(s)
+        if !s.book.shared && s.journal.storage { c.port("app","other ${std.json.encode(other)}") }
+        s.other = .Some(move other)
+    }
+    s.tab = Tablature {}
+}
+
+priv fn choose_tab(mut s: State, i: u64, mut c: web.Cmds<Msg>) {
+    if i>=SOLOS.len() { return }
+    if is_tab(s.setup) && tab_index(s.setup)==i { s.panel=0; return }
+    let next = tab_setup(i,s.setup.key)
+    next.reference = s.setup.reference
+    next.neck = s.setup.neck.clone()
+    next.band.muted = s.setup.band.muted
+    next.band.levels = s.setup.band.levels.clone()
+    next.count = s.setup.count
+    next.click = s.setup.click
+    if is_tab(s.setup) { next.labels = s.setup.labels }
+    // Keep the open Studio chart's library slot while visiting the tabs.
+    replace_chart(mut s,move next,0,128,mut c)
+}
+
+priv fn swap_workspace(mut s: State, want_tab: bool, mut c: web.Cmds<Msg>) {
+    if is_tab(s.setup)==want_tab { s.panel = 0; return }
+    if s.other is .Some(saved) && is_tab(saved.setup)==want_tab {
+        let next = saved.clone()
+        open_document(mut s,move next,mut c)
+    } else if want_tab {
+        choose_tab(mut s,0,mut c)
+    } else {
+        replace_chart(mut s,Setup {},0,3,mut c)
+    }
+}
+
+pub fn tab_action(mut s: State, action: TabAction, mut c: web.Cmds<Msg>) {
+    match action {
+        .Resume => { swap_workspace(mut s,true,mut c); return },
+        .Studio => { swap_workspace(mut s,false,mut c); return },
+        .Choose(i) => { choose_tab(mut s,i,mut c); return },
+        _ => ()
+    }
+    if !is_tab(s.setup) { return }
+    match action {
+        .Pass(pass) => {
+            if pass!=LEARN && pass!=TRADE && pass!=IMPROVISE { return }
+            if pass!=s.setup.study.assist {
+                checkpoint(mut s,mut c)
+                split_session(mut s)
+                s.setup.study.assist = pass
+                s.setup.demo = pass!=IMPROVISE
+                s.setup.study.solo_parts = 0
+                s.setup.study.solo_prompt = 0
+                s.tab.highlight = 0
+                rebuild(mut s,mut c)
+                persist(s,mut c)
+            }
+            s.panel = 0
+        },
+        .Vary => {
+            if s.setup.study.assist!=IMPROVISE { return }
+            let ideas = 1+SOLOS[tab_index(s.setup)].variations.len()
+            s.setup.study.solo_prompt = (s.setup.study.solo_prompt+1)%ideas
+            persist(s,mut c)
+        },
+        .Pair(i) => {
+            repeat_range(mut s,i,i+1,mut c)
+            persist(s,mut c)
+        },
+        .Inspect(id) => {
+            if id/8>=s.tab.bars.len() || tab_answer(s.setup,id/8) { return }
+            for note in s.tab.bars[id/8].notes {
+                if note.slot!=id%8 { continue }
+                s.tab.inspected = id
+                send_levels(s,mut c)
+                c.port("app","note ${frequency(note.pos.midi,s.setup.reference)}")
+            }
+        },
+        .Highlight(n) => {
+            if n==0 { s.tab.highlight = 0 }
+            else if n<=TECHNIQUES.len() && includes_technique(s.tab.techniques,n-1) {
+                s.tab.highlight ^= 1u64<<(n-1).to_u8()
+            }
+            s.tab.inspected = 999
+            if s.setup.study.solo_parts!=0 {
+                s.setup.study.solo_parts = s.tab.highlight
+                rebuild(mut s,mut c)
+                persist(s,mut c)
+            }
+        },
+        .Isolate => {
+            if s.tab.highlight==0 { return }
+            s.setup.study.solo_parts = if s.setup.study.solo_parts==0 { s.tab.highlight } else { 0 }
+            s.setup.demo = true
+            rebuild(mut s,mut c)
+            persist(s,mut c)
+        },
+        .Labels => { s.setup.labels = 1-s.setup.labels; persist(s,mut c) },
+        .Standard => {
+            s.setup.neck = Neck {}
+            rebuild(mut s,mut c)
+            persist(s,mut c)
+        },
+        .Resume | .Studio | .Choose(_) => ()
+    }
+}

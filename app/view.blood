@@ -16,8 +16,9 @@ pub fn navigation(s: State, mut v: web.View<Msg>) {
             }
             v.nav { v =>
                 v.aria_label("Main navigation")
-                button(mut v, "nav-item active", "studio", .Open(0), "Studio", "Studio")
+                button(mut v, "nav-item${active(!is_tab(s.setup))}", "studio", .Tab(.Studio), "Studio", "Studio")
                 button(mut v, "nav-item", "book", .Open(5), "Exercises", "Exercises")
+                button(mut v, "nav-item${active(is_tab(s.setup))}", "tabs", .Tab(.Resume), "Solo tabs", "Solo tabs")
                 button(mut v, "nav-item", "list", .Open(10), "Progressions", "Progressions")
                 button(mut v, "nav-item", "compass", .Open(14), "Explorer", "Explorer")
                 button(mut v, "nav-item", "progress", .Open(15), "Progress", "Progress")
@@ -34,6 +35,21 @@ pub fn navigation(s: State, mut v: web.View<Msg>) {
     }
 }
 
+pub fn key_choice(a: Setup, mut v: web.View<Msg>) {
+    v.label { v =>
+        v.class("choice key")
+        v.select { v =>
+            v.aria_label("Key")
+            v.attr("name","key")
+            v.on_change(.Field(1))
+            let mode = if a.minor { "minor" } else { "major" }
+            for i in 0..12 { option(mut v,i,"${spelled(tonic(i))} $mode",a.key) }
+            v.value_prop("${a.key}")
+        }
+        icon(mut v,"down")
+    }
+}
+
 pub fn toolbar(s: State, mut v: web.View<Msg>) {
     v.div { v =>
         v.class("toolbar")
@@ -43,21 +59,11 @@ pub fn toolbar(s: State, mut v: web.View<Msg>) {
             span(mut v,"",s.setup.name)
             icon(mut v,"down")
         }
-        v.label { v =>
-            v.class("choice key")
-            v.select { v =>
-                v.aria_label("Key")
-                v.attr("name","key")
-                v.on_change(.Field(1))
-                let mode = if s.setup.minor { "minor" } else { "major" }
-                for i in 0..12 { option(mut v,i,"${spelled(tonic(i))} $mode",s.setup.key) }
-                v.value_prop("${s.setup.key}")
-            }
-            icon(mut v,"down")
-        }
+        key_choice(s.setup,mut v)
         button(mut v, "plain mode", "target", .Open(8), match s.setup.line { 4=>"Resolution",3=>if s.setup.guides_only { "Nearest guide" } else { "Nearest tone" },_=>"Guide tones" }, "Practice mode")
         button(mut v, "plain edit-button", "edit", .Open(1), "", "Edit chart")
         if s.book.shared { button(mut v, "plain personal", "restart", .Book(.Personal), "My setup", "Return to my setup") }
+        if s.width<=845 && !s.focused { button(mut v,"plain mobile-tabs","tabs",.Tab(.Resume),"Tabs","Solo tabs") }
         button(mut v, "plain reflect", "check", .Open(7), "Reflect", "Reflect")
         button(mut v, "subtle focus", if s.focused { "exit" } else { "focus" }, .Toggle(4), if s.focused { "Exit focus" } else { "Focus" }, "Focus view")
     }
@@ -245,7 +251,8 @@ pub fn transport(s: State, mut v: web.View<Msg>) {
                 button(mut v, "subtle", "plus", .Tempo(1), "", "Faster")
                 button(mut v, "tap", "", .Tap, "Tap", "Tap tempo")
             }
-            select(mut v,8,"meter","Meter",METERS,a.meter)
+            if is_tab(a) { span(mut v,"fixed-meter","4/4") }
+            else { select(mut v,8,"meter","Meter",METERS,a.meter) }
             v.div { v =>
                 v.class("extras")
                 select(mut v,3,"count-mode","Count-in",["No count","1 bar","2 bars"],a.count)
@@ -267,15 +274,20 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         v.class(if s.focused { "studio-shell focused" } else { "studio-shell" })
         if !s.focused { navigation(s,mut v) }
         v.main_el { v =>
-            v.class("wrap workspace")
-            toolbar(s,mut v)
-            harmony(s,mut v)
-            timeline(s,mut v)
-            if s.focused && s.ear.status==2 {
-                button(mut v, "plain focused-input", "mic", .Open(21), input_summary(s), "Guitar input")
+            if is_tab(s.setup) {
+                v.class("wrap workspace tabs-workspace")
+                tabs_workspace(s,mut v)
+            } else {
+                v.class("wrap workspace")
+                toolbar(s,mut v)
+                harmony(s,mut v)
+                timeline(s,mut v)
+                if s.focused && s.ear.status==2 {
+                    button(mut v, "plain focused-input", "mic", .Open(21), input_summary(s), "Guitar input")
+                }
+                let mode = if visible_answer(s) { 1u64 } else { 0u64 }
+                v.memo(101,s.revision*1024+s.index*4+mode+if s.clock.loops>=2 { 2u64 } else { 0u64 }) { v => fretboard(s,mut v) }
             }
-            let mode = if visible_answer(s) { 1u64 } else { 0u64 }
-            v.memo(101,s.revision*1024+s.index*4+mode+if s.clock.loops>=2 { 2u64 } else { 0u64 }) { v => fretboard(s,mut v) }
         }
         transport(s,mut v)
         if s.panel!=0 { drawer(s,mut v) }

@@ -49,6 +49,7 @@ pub fn replace_chart(mut s: State, move a: Setup, first: u64, last: u64, mut c: 
     let chart = parse_chart(a.text,a.meter)
     if !chart.error.is_empty() { s.notice = chart.error; return }
     checkpoint(mut s,mut c)
+    remember_workspace(mut s,a,mut c)
     split_session(mut s)
     s.full_tempo = 0
     s.setup = move a
@@ -137,6 +138,7 @@ pub fn commit_draft(mut s: State, save: bool, mut c: web.Cmds<Msg>) {
     a.minor = s.book.minor
     a.preset = "custom"
     a.text = chart_text(chart)
+    if is_tab(a) { a.study = Study {}; a.demo = false }
     a.study.level = 0
     if save {
         let id = s.book.editing
@@ -272,7 +274,7 @@ pub fn book_action(mut s: State, action: BookAction, raw: str, mut c: web.Cmds<M
         .Share => {
             s.panel = 12
             s.book.share_url = ""
-            let mode = match s.setup.line { 3 => "nearest",4 => "resolution",_ => "guides" }
+            let mode = if is_tab(s.setup) { "tabs" } else { match s.setup.line { 3 => "nearest",4 => "resolution",_ => "guides" } }
             let key = ascii_note(spelled(tonic(s.setup.key)))
             let exercise = document(s)
             if s.hidden && !s.reveal { exercise.setup.labels = 5 }
@@ -349,16 +351,29 @@ pub fn parse_link(raw: str) -> Option<Document> {
     let bpm = if link.bpm.is_empty() { 80u64 } else { std.num.parse_u64(link.bpm) ?? 0u64 }
     let line = std.num.parse_u64(link.line) ?? 0u64
     if bpm<30 || bpm>300 || line<1 || line>4 { return .None }
-    if link.mode!="guides" && link.mode!="nearest" && link.mode!="resolution" { return .None }
+    if link.mode!="guides" && link.mode!="nearest" && link.mode!="resolution" && link.mode!="tabs" { return .None }
+    if link.mode=="tabs" && line!=1 { return .None }
     if (link.mode=="guides" && line>2) || (link.mode=="nearest" && line!=1 && line!=3) ||
         (link.mode=="resolution" && line!=1 && line!=4) { return .None }
     if !link.d.is_empty() {
         let .Some(d) = validated(link.d) else { return .None }
         let a = d.setup
-        if link.mode!=match line { 3=>"nearest",4=>"resolution",_=>"guides" } { return .None }
+        let mode = if is_tab(a) { "tabs" } else { match line { 3=>"nearest",4=>"resolution",_=>"guides" } }
+        if link.mode!=mode { return .None }
         if a.key!=key.pc || a.bpm!=bpm || a.line!=line || a.preset!=link.p || METERS[a.meter]!=link.meter ||
             "${a.neck.capo}"!=link.capo { return .None }
         return .Some(move d)
+    }
+    if link.mode=="tabs" {
+        if !link.meter.is_empty() || !link.capo.is_empty() { return .None }
+        for i in 0..SOLOS.len() {
+            if SOLOS[i].id!=link.p { continue }
+            let a = tab_setup(i,key.pc)
+            if !link.bpm.is_empty() { a.bpm = bpm }
+            let last = parse_chart(a.text,0).segments.len()-1
+            return .Some(Document { v:1, setup:move a, first:0, last })
+        }
+        return .None
     }
     for i in 0..PRESETS.len() {
         if PRESETS[i].id!=link.p { continue }

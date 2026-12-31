@@ -1,5 +1,8 @@
 namespace changes
 
+// The arpeggio layer can also be applied to the double-stop progression.
+pub fn double_stops(a: Setup) -> bool { a.preset=="stops" && a.study.layer!=5 }
+
 // Double stops are a physical root and the chord's third on the adjacent
 // treble string. Both positions must fit the same selected neck constraints.
 pub fn partner(a: Setup, ch: Chord, root: Position) -> Option<Position> {

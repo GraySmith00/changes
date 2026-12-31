@@ -49,8 +49,8 @@ pub fn progress(s: State, mut v: web.View<Msg>) {
     let excluded = 0u64
     let sessions = 0u64
     let keys = [0u64; 12]
-    let tempo_by_lesson = [0u64; 12]
-    let confident = [false; 12]
+    let tempo_by_lesson = Vec.filled(LESSONS.len()+SOLOS.len(),0u64)
+    let confident = Vec.filled(LESSONS.len()+SOLOS.len(),false)
     let assessments = 0u64
     for run in log {
         elapsed+=run.ms
@@ -110,13 +110,21 @@ pub fn progress(s: State, mut v: web.View<Msg>) {
     else { v.p { v => v.text("$hits / ${hits+misses} eligible changes · $excluded excluded. Experimental, single notes only.") } }
     v.h3 { v => v.text("Concepts · last practice tempo") }
     v.p { v => v.class("hint"); v.text("A check means you marked the exercise complete. Tempo alone never completes a drill.") }
-    for i in 0..12 {
+    for i in 0..tempo_by_lesson.len() {
+        if i==LESSONS.len() { v.h3 { v => v.text("Solo tabs") } }
         let bpm = tempo_by_lesson[i]
         v.button { v =>
             v.class("row history-row")
-            v.on_click(.Lesson(i+1))
-            span(mut v,"index",two(i+1))
-            span(mut v,"",LESSONS[i].name)
+            if i<LESSONS.len() {
+                v.on_click(.Lesson(i+1))
+                span(mut v,"index",two(i+1))
+                span(mut v,"",LESSONS[i].name)
+            } else {
+                let j = i-LESSONS.len()
+                v.on_click(.Tab(.Choose(j)))
+                span(mut v,"index",two(j+1))
+                span(mut v,"",SOLOS[j].name)
+            }
             if confident[i] { icon(mut v,"check"); span(mut v,"sr-only","Self-reported complete") }
             v.small { v => v.text(if bpm>0 { "$bpm BPM" } else { "—" }) }
         }
@@ -130,7 +138,8 @@ pub fn progress(s: State, mut v: web.View<Msg>) {
             v.class("history-detail")
             v.strong { v => v.text(run.name) }
             v.small { v => v.text("${display_day(run.day)} · ${spelled(tonic(run.key))} · ${run.bpm} BPM · ${mmss(run.ms/1000)}") }
-            v.small { v => v.text("${HINTS[run.aid]}$rating") }
+            let mode = if run.level>LESSONS.len() { pass_name(run.aid) } else { HINTS[run.aid].clone() }
+            v.small { v => v.text("$mode$rating") }
         }
     }
     v.div { v =>
@@ -143,8 +152,12 @@ pub fn progress(s: State, mut v: web.View<Msg>) {
 
 pub fn settings(s: State, mut v: web.View<Msg>) {
     button(mut v, "row", "range", .Open(2), "Fretboard settings", "")
-    button(mut v, "row", "layers", .Open(3), "Practice layers", "")
-    button(mut v, "row", "target", .Open(8), "Voice leading", "")
+    if is_tab(s.setup) {
+        button(mut v,"row","tabs",.Open(23),"Practice guide","")
+    } else {
+        button(mut v, "row", "layers", .Open(3), "Practice layers", "")
+        button(mut v, "row", "target", .Open(8), "Voice leading", "")
+    }
     button(mut v, "row", "metro", .Open(4), "Playback", "")
     button(mut v, "row", "mixer", .Open(13), "Mixer", "")
     button(mut v, "row", "mic", .Open(21), "Guitar input", "")
@@ -191,15 +204,21 @@ pub fn confirm_local(s: State, mut v: web.View<Msg>) {
     button(mut v, "row", "back", .Open(16), "Cancel", "")
 }
 
-pub fn shortcuts(mut v: web.View<Msg>) {
+pub fn shortcuts(s: State, mut v: web.View<Msg>) {
     let keys = ["Space","Enter","←  →","↑  ↓","M","L","T","F","H","N","V","Esc"]
     let actions = ["Play / pause","Restart","Previous / next chord","Tempo up / down","Metronome","Loop","Tap tempo","Focus view","Hide notes","Next chord preview","Voice-leading line","Close or exit focus"]
     button(mut v, "plain", "back", .Open(16), "Settings", "")
-    v.p { v => v.text("Tab to the fretboard. Use the arrows to move and Enter to audition a note. Press Escape to return to studio shortcuts.") }
+    let tabs = is_tab(s.setup)
+    if tabs {
+        v.p { v => v.text("Tab to a fret. Move through the line with the left and right arrows. Press Enter to hear a note or Escape to return to chord navigation.") }
+    } else {
+        v.p { v => v.text("Tab to the fretboard. Use the arrows to move and Enter to audition a note. Press Escape to return to studio shortcuts.") }
+    }
     for i in 0..keys.len() {
+        if tabs && (i==9 || i==10) { continue }
         v.div { v =>
             v.class("row")
-            v.text(actions[i])
+            v.text(if tabs && i==8 { "Improvise / Learn" } else { actions[i] })
             v.el("kbd") { v => v.text(keys[i]) }
         }
     }

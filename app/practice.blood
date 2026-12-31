@@ -98,8 +98,59 @@ pub fn practice_toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     rebuild(mut s,mut c)
 }
 
+// Use the player's chart, key, instrument, tempo and loop. The drill
+// opens all chord degrees but respects physical fret and string limits.
+pub fn practice_arpeggios(mut s: State, mut c: web.Cmds<Msg>) {
+    if is_tab(s.setup) { tab_action(mut s,.Studio,mut c) }
+    if s.setup.study.level!=0 { checkpoint(mut s,mut c); split_session(mut s) }
+    s.setup.study.level = 0
+    s.setup.study.layer = 5
+    s.setup.study.assist = 0
+    s.setup.study.roles = ALL_ROLES
+    s.setup.study.fade = 0
+    s.setup.guides_only = false
+    if s.setup.labels==5 { s.setup.labels = 0 }
+    s.setup.demo = true
+    s.hidden = false
+    s.reveal = false
+    s.panel = 0
+    rebuild(mut s,mut c)
+    persist(s,mut c)
+}
+
+pub fn arpeggio_plan(s: State, mut v: web.View<Msg>) {
+    let a = if is_tab(s.setup) { Setup {} } else { s.setup.clone() }
+    if is_tab(s.setup) && s.other is .Some(saved) { a = saved.setup.clone() }
+    button(mut v,"plain","back",.Open(5),"All exercises","")
+    v.h3 { v => v.text(a.name) }
+    v.p { v => v.text("${spelled(tonic(a.key))} · ${a.bpm} BPM · ${METERS[a.meter]}") }
+    v.h3 { v => v.text("1 · Outline each chord") }
+    v.p { v => v.text("Follow the numbers on the fretboard in eighth notes. The first note is your target. Restart at 1 whenever the chord changes, even in the middle of a bar.") }
+    v.h3 { v => v.text("2 · Connect two changes") }
+    v.p { v => v.text("Loop two chords and mute Demo. Keep the first note of each pattern. Pick a chord tone close to the next target and play it just before the change. Fill the gap with two or three arpeggio notes.") }
+    v.h3 { v => v.text("3 · Make a phrase") }
+    v.p { v => v.text("Repeat a short rhythm across the loop. Add a scale step between two chord tones or approach the next target from a fret below. Leave a beat of silence, then answer the idea.") }
+    v.h3 { v => v.text("Check yourself") }
+    v.p { v => v.text("Hide the notes. Can you play two different answers and still hear the chord change in each one?") }
+    button(mut v,"primary","studio",.PracticeArpeggios,"Start on this chart","")
+    v.p { v => v.class("hint"); v.text("Uses your Studio chart and loop. Turns on Demo, numbered arpeggios and all chord degrees. Your fret range and string selection stay in place.") }
+}
+
 pub fn study_steps(s: State, mut v: web.View<Msg>) {
-    v.p { v => v.text("Choose a short drill. Preview the goal and hear its demonstration at your own tempo.") }
+    v.button { v =>
+        v.class("row tab-invite")
+        v.on_click(.Open(22))
+        icon(mut v,"tabs")
+        v.div { v =>
+            v.strong { v => v.text("From chord tones to solos") }
+            v.small { v => v.text("5 exercises · 3 practice solos with tab") }
+        }
+        icon(mut v,"right")
+    }
+    button(mut v,"row","range",.Open(25),"Arpeggios on my Studio chart","")
+    tab_book(mut v)
+    v.h3 { v => v.text("Fretboard exercises") }
+    v.p { v => v.text("Choose a drill to practice on the neck.") }
     for i in 0..LESSONS.len() {
         let lesson = LESSONS[i]
         v.button { v =>
@@ -132,11 +183,24 @@ pub fn lesson_details(s: State, mut v: web.View<Msg>) {
     v.p { v => v.text(lesson.hard) }
     button(mut v, "primary", "studio", .StartLesson, "Start exercise", "")
     v.p { v => v.class("hint"); v.text("Use Demo to hear the line with playback. Reveal shows the answer. Rate your own playing under Reflect.") }
+    let related = match s.lesson {
+        4 | 5=>1u64, 6=>2, 8=>3, 9=>4, 10=>5, 11=>6, 12=>7, _=>0
+    }
+    v.h3 { v => v.text("Try it in a line") }
+    button(mut v,"row","tabs",.Tab(.Choose(related)),SOLOS[related].name,"")
 }
 
 pub fn feedback_panel(s: State, mut v: web.View<Msg>) {
     let level = s.setup.study.level
-    if level>0 {
+    if is_tab(s.setup) {
+        let item = SOLOS[tab_index(s.setup)]
+        v.h3 { v => v.text(item.name) }
+        v.p { v => v.text(item.check) }
+        v.h3 { v => v.text("Easier") }
+        v.p { v => v.text(item.easier) }
+        v.h3 { v => v.text("Make it your own") }
+        v.p { v => v.text(item.free) }
+    } else if level>0 {
         let lesson = LESSONS[level-1]
         v.h3 { v => v.text(lesson.name) }
         v.p { v => v.text(lesson.check) }
@@ -167,7 +231,9 @@ pub fn feedback_panel(s: State, mut v: web.View<Msg>) {
     button(mut v, "row", "", .Rate(1), "Still working", "")
     button(mut v, "row", "", .Rate(2), "Comfortable with hints", "")
     button(mut v, "row", "check", .Rate(3), "Confident · mark complete", "")
-    button(mut v, "primary", "blind", .Toggle(18), "Try it from memory", "")
+    if is_tab(s.setup) {
+        button(mut v,"primary","blind",.Tab(.Pass(IMPROVISE)),"Improvise from memory","")
+    } else { button(mut v, "primary", "blind", .Toggle(18), "Try it from memory", "") }
 }
 
 pub fn constraints(s: State, mut v: web.View<Msg>) {

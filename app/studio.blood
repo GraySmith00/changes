@@ -27,7 +27,7 @@ pub fn valid_setup(a: Setup) -> bool {
     a.key<12 && !a.name.trim().is_empty() && a.name.len()<=120 && a.preset.len()<=64 && a.meter<=3 &&
     a.bpm>=30 && a.bpm<=300 && a.reference>=400 && a.reference<=480 &&
     a.count<=2 && a.line>=1 && a.line<=4 && valid_ensemble(a.band) && valid_study(a.study) && a.labels<6 && valid_neck(a.neck) &&
-    parse_chart(a.text,a.meter).error.is_empty()
+    parse_chart(a.text,a.meter).error.is_empty() && valid_tab(a)
 }
 
 @derive(Copy, Eq, Show)
@@ -50,8 +50,10 @@ pub enum Msg {
     Isolate(u64)
     Tap
     Book(BookAction)
+    Tab(TabAction)
     Lesson(u64)
     StartLesson
+    PracticeArpeggios
     Rate(u64)
     Input(InputAction)
     Local(LocalAction)
@@ -73,6 +75,8 @@ pub struct State {
     pub chart: Chart
     pub path: Vec<Position> = []
     pub reason: str = ""
+    pub tab: Tablature = Tablature {}
+    pub other: Option<Document> = .None
     pub lesson: u64 = 4
     pub rating: u64 = 0
     pub alternate: bool = false
@@ -132,10 +136,18 @@ pub fn initial(raw: str) -> State {
 }
 
 pub fn refresh(mut s: State) {
-    let anchor: Option<Position> = if s.setup.line>=3 { s.picked } else { .None }
-    let best = solve(s.setup,s.chart,s.first,s.last,anchor,s.anchor_at,s.alternate)
-    s.path = best.path
-    s.reason = best.reason
+    if is_tab(s.setup) {
+        let highlight = s.tab.highlight
+        s.tab = make_tab(s.setup)
+        if s.setup.study.solo_parts==0 { s.tab.highlight = highlight & s.tab.techniques }
+        s.path.clear()
+        s.reason = ""
+    } else {
+        let anchor: Option<Position> = if s.setup.line>=3 { s.picked } else { .None }
+        let best = solve(s.setup,s.chart,s.first,s.last,anchor,s.anchor_at,s.alternate)
+        s.path = best.path
+        s.reason = best.reason
+    }
     s.score = accompaniment(s)
     s.revision += 1
 }

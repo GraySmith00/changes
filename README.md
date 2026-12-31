@@ -32,11 +32,26 @@ For a slower pass, download [Hold and resolve](release/hold-and-resolve.json) an
 
 ![The opening studio with the B-string F marked](evidence/M6/studio-1440.png)
 
+## From chord tones to a solo
+
+Open **Solo tabs** or **Exercises → From chord tones to solos**. On a phone, tap **Tabs**, then **All tabs**. Each of the five exercises and three original practice solos has a **Guide** with a listening goal, an easier version and a way to check your playing. The [printable practice book](public/Changes-Solo-Tabs.pdf) has a 12-minute routine and all eight tabs in C for standard tuning.
+
+1. Start with [Arpeggios on every chord](http://127.0.0.1:4173/?v=1&p=tab-arpeggios&mode=tabs) at 60 BPM. Play one note on each beat. In C, play D F A C over Dm7, G B D F over G7 and C E G B over Cmaj7. Descend B G E C in the last bar. Switch **Notes** to **Degrees** and say each note’s job aloud.
+2. [Connect the arpeggios](http://127.0.0.1:4173/?v=1&p=tab-links&mode=tabs). In **Loop bars**, try C → B on the change to G7 and F → E on the change to Cmaj7. Play only beat 4 into beat 1. Once you can sing the landing, change beats 2 and 3 without disturbing it.
+3. Work through exercises 03–05. Repeat a three-note rhythm with a rest, add a scale step between chord tones, then circle the next target from above and below.
+4. In [One continuous line](http://127.0.0.1:4173/?v=1&p=tab-long-line&mode=tabs), select **Target → Hear selected only**. Add **Approach**. Compare bars 1–2 with bars 5–6. Both land on B, but the second phrase plays C and A♯ before it. Clear the selection to hear the full line. The next solos change a minor chord to a dominant and carry a call and response through a [12-bar shuffle](http://127.0.0.1:4173/?v=1&p=tab-blues&mode=tabs).
+
+Use **Learn** to copy the line, **Trade bars** to answer the demo in the even bars, then **Improvise** to play over the chart and backing alone. **Next idea** cycles through three prompts per study. Aim for two different phrases that make the same changes audible. Use **Reflect** to track your own judgment. These solos have no automatic note grading.
+
+In the tab, the top line is the high string. Tap a fret to hear it. A dash holds the last note and a dot marks a rest. The **&** falls later with swing or shuffle. Changing key, tuning or capo refingers the complete phrase on the available neck. Fret numbers are relative to the capo.
+
+To apply the same approach to your own progression, open **Exercises → Arpeggios on my Studio chart**. The numbered fretboard pattern starts from your current target and restarts at every chord change. Studio and Solo tabs each remember their own setup and loop.
+
 ## Practice
 
 - Tap a bar to seek. Select G7, then **Playback → Current and next chord** to repeat the resolution. The sliders icon opens Playback on a small screen. Change tempo, tap a beat, try half speed or add a tempo ramp. Compound meters count dotted quarters.
 - Tap a note to listen. Focus, hover or hold it for details. **Settings → Voice leading** has nearest-tone strategies, string sets, CAGED positions and scoring weights. Select a nearest strategy and tap a fret to anchor the line. The range control sets the exact window, tuning, capo, handedness and fret spacing.
-- **Exercises** contains twelve short drills. **Progressions** previews 36 charts in all twelve keys. The pencil opens the editor. Enter `| Dm7 G7 | Cmaj7 |` or use explicit beat lengths like `| Dm7:3 G7:1 | Cmaj7 |`. Every duration within a marked measure must be present. Use **Explorer** to hear a chord and inspect its spelling or a suggested scale.
+- **Exercises** also contains twelve fretboard drills. **Progressions** previews 36 charts in all twelve keys. The pencil opens the editor. Enter `| Dm7 G7 | Cmaj7 |` or use explicit beat lengths like `| Dm7:3 G7:1 | Cmaj7 |`. Every duration within a marked measure must be present. Use **Explorer** to hear a chord and inspect its spelling or a suggested scale.
 - **Share** creates a temporary exercise link. A link from this preview works on this computer. For another computer, send the exercise JSON or use a reachable static host. Share links include the exercise title and setup. They exclude practice history, input information and audio. **My setup** returns to the personal session. Large exercises use JSON.
 - Wait for **Ready offline** in Settings before disconnecting. Open the same site again to practice offline. Stop playback and close other Changes tabs to accept an update. Settings also has local backup, restore and reset. Back up before clearing site data or switching origins.
 - Optional **Guitar input** requires permission each session. Wear headphones, pick a single clean note and use the six-click delay estimate. Uncertain changes are excluded. A detected pitch can have several fingerings. Manual practice stays available with input disabled. Real instrument and iPad tests are outstanding.
@@ -48,6 +63,7 @@ For a slower pass, download [Hold and resolve](release/hold-and-resolve.json) an
 | F · H · N · V | Focus · hide notes · preview next tones · voice-leading line |
 | Esc | Close a panel or leave focus view |
 | Arrows on the neck · Enter | Move by string or fret · audition |
+| ← / → on a tab fret · Enter · H | Previous or next note · audition · toggle Improvise and Learn |
 
 ## Build and verify
 
@@ -67,7 +83,7 @@ Setup downloads pinned sources and compiler locally. Only the test suite uses np
 
 ## Static hosting
 
-The [static ZIP](release/changes-static.zip) extracts to the same 21 files as `dist`. Verify it with `(cd release && shasum -a 256 -c SHA256SUMS)`. Use HTTP on loopback or HTTPS so browser modules and offline caching work.
+The [static ZIP](release/changes-static.zip) extracts to the same 22 files as `dist`. Verify it with `(cd release && shasum -a 256 -c SHA256SUMS)`. Use HTTP on loopback or HTTPS so browser modules and offline caching work.
 
 Keep the directory intact, with `index.html` at its root. The same files work under a slash-terminated subpath like `/guitar/`. Serve `.wasm` as `application/wasm` and keep the service worker updateable. Preserve the query on refresh. No rewrite rules, server functions or API keys are needed.
 

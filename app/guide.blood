@@ -19,6 +19,8 @@ pub struct Study {
     pub common_weight: u64 = 14
     pub level: u64 = 0
     pub assist: u64 = 0
+    pub solo_parts: u64 = 0
+    pub solo_prompt: u64 = 0
     pub fade: u64 = 0
     pub layer: u64 = 0
     pub scale: u64 = 0
@@ -30,8 +32,8 @@ pub struct Study {
 pub fn valid_study(x: Study) -> bool {
     x.roles<=255 && x.motion<3 && x.leap<=107 && x.pitch_weight<=100 && x.fret_weight<=100 &&
     x.cross_weight<=100 && x.shift_weight<=100 && x.guide_weight<=100 && x.resolve_weight<=100 &&
-    x.common_weight<=100 && x.level<=12 && x.assist<=6 && x.fade<=99 && x.layer<=6 &&
-    x.scale<SCALES.len() && x.seed<2147483647
+    x.common_weight<=100 && x.level<=LESSONS.len()+SOLOS.len() && x.assist<=6 && x.fade<=99 && x.layer<=6 &&
+    x.scale<SCALES.len() && x.seed<2147483647 && x.solo_parts<64
 }
 
 pub fn role_flag(d: u64) -> u64 {
@@ -91,7 +93,7 @@ pub fn candidates(a: Setup, ch: Chord, index: u64, anchor: Option<Position>) -> 
             let p = position(open_notes,neck.capo,string,f)
             let .Some(t) = tone_at(ch.tones,p.midi) else { continue }
             if (role_flag(t.degree)&options.roles)==0 || !shape_ok(a,p) { continue }
-            if a.preset=="stops" && partner(a,ch,p).is_none() { continue }
+            if double_stops(a) && partner(a,ch,p).is_none() { continue }
             let guide = t.degree==3 || t.degree==7
             if a.guides_only && !guide { continue }
             let cost: u64 = if guide { 0 } else { options.guide_weight }
@@ -295,7 +297,7 @@ priv fn repair(a: Setup, chart: Chart, first: u64, last: u64, sym: str, reason: 
     let prefix = if a.neck.strings==0 { "No strings selected." }
         else if a.study.roles==0 { "No intervals selected." }
         else if !reason.is_empty() { reason.clone() }
-        else if a.preset=="stops" { "No adjacent root and third fit $sym." }
+        else if double_stops(a) { "No adjacent root and third fit $sym." }
         else { "No $sym target fits." }
     let b = a.clone()
     let width = 25u64

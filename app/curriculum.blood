@@ -98,37 +98,22 @@ pub fn strategy(a: Setup) -> u64 {
 
 pub fn start_lesson(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     if id==0 || id>12 { return }
-    checkpoint(mut s,mut c)
-    split_session(mut s)
     let lesson = LESSONS[id-1]
-    let chart = parse_chart(lesson.text,0)
-    s.first = 0
-    s.last = chart.segments.len()-1
-    s.chart = move chart
-    silence(mut s,.Stopped,mut c)
     let study = Study { level: id, roles: lesson.roles, assist: if id==12 { 6 } else { 0 }, arrows: id==4, seed: s.setup.study.seed }
-    let neck = s.setup.neck
+    let neck = s.setup.neck.clone()
     neck.strings = lesson.strings
     neck.lo = 0
     neck.hi = neck.frets-neck.capo
     neck.caged = 0
-    s.full_tempo = 0
     s.book.opened = 1000
     let mix = Ensemble { levels: s.setup.band.levels.clone(), muted: s.setup.band.muted }
-    s.setup = Setup {
+    let next = Setup {
         band: move mix,
         name: lesson.name.clone(), preset: if id==4 { "major251" } else { "lesson$id" },
         neck: move neck, bpm: lesson.tempo, study: move study, text: lesson.text.clone(),
         line: if id==4 { 1 } else { 3 }, reference: s.setup.reference
     }
-    s.picked = .None
-    s.alternate = false
-    s.hidden = false
-    s.reveal = false
-    s.panel = 0
-    s.rating = 0
-    refresh(mut s)
-    persist(s,mut c)
+    replace_chart(mut s,move next,0,128,mut c)
 }
 
 pub fn faded(s: State) -> bool {
@@ -167,7 +152,7 @@ pub fn practice_cue(s: State) -> str {
         let p = s.path[i]
         return "Next, aim for ${target_name(s,i)} on string ${p.string}, fret ${p.fret}."
     }
-    if aid==0 && s.setup.preset=="stops" { return double_cue(s) }
+    if aid==0 && double_stops(s.setup) { return double_cue(s) }
     if aid==0 && s.setup.study.layer==5 { return arp_cue(s) }
     if aid==3 && s.setup.study.roles==2 { return "Roots are landmarks. Find the third above each one." }
     if s.setup.study.level==3 && s.setup.key!=0 && !s.reveal {

@@ -4,7 +4,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
     let a = s.setup
     let n = a.neck
     let title = match s.panel {
-        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", 10 => "Progressions", 11 => "Preview", 12 => "Share exercise", 13 => "Mixer", 14 => "Explorer", 15 => "Progress", 16 => "Settings", 17 => "Menu", 18 => "Reset local data", 19 => "Restore backup", 20 => "Keyboard shortcuts", 21 => "Guitar input", _ => "Playback"
+        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", 10 => "Progressions", 11 => "Preview", 12 => "Share exercise", 13 => "Mixer", 14 => "Explorer", 15 => "Progress", 16 => "Settings", 17 => "Menu", 18 => "Reset local data", 19 => "Restore backup", 20 => "Keyboard shortcuts", 21 => "Guitar input", 22 => "Solo tabs", 23 => "Practice guide", 24 => "Loop bars", 25 => "Arpeggios on my chart", _ => "Playback"
     }
     v.div { v =>
         v.class("scrim")
@@ -26,15 +26,17 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
             11 => preview_chart(s,mut v),
             12 => share_panel(s,mut v),
             2 => {
-                v.h3 { v => v.text("Visible frets") }
-                v.div { v =>
-                    v.class("row")
-                    v.text("From")
-                    number(mut v,s.edit,4,"First fret",n.lo,0,n.frets-n.capo)
-                    v.text("To")
-                    number(mut v,s.edit,5,"Last fret",n.hi,0,n.frets-n.capo)
-                }
-                strings_panel(n,mut v)
+                if !is_tab(a) {
+                    v.h3 { v => v.text("Visible frets") }
+                    v.div { v =>
+                        v.class("row")
+                        v.text("From")
+                        number(mut v,s.edit,4,"First fret",n.lo,0,n.frets-n.capo)
+                        v.text("To")
+                        number(mut v,s.edit,5,"Last fret",n.hi,0,n.frets-n.capo)
+                    }
+                    strings_panel(n,mut v)
+                } else { v.p { v => v.text("Tab uses the whole instrument. Tuning and capo changes here apply only to Solo tabs.") } }
                 v.h3 { v => v.text("Instrument") }
                 labeled(mut v,11,"Tuning",TUNING_NAMES,n.tuning)
                 if n.tuning==7 {
@@ -54,8 +56,10 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
                 labeled(mut v,12,"Frets",["12","15","17","19","21","22","24"],count)
                 row_number(mut v,s.edit,13,"Capo",n.capo,0,std.num.min(n.frets-1,12u64))
                 row_number(mut v,s.edit,29,"A4 in Hz",a.reference,400,480)
-                switcher(mut v,"Left-handed",n.left,.Toggle(7))
-                switcher(mut v,"Proportional spacing",n.proportional,.Toggle(8))
+                if !is_tab(a) {
+                    switcher(mut v,"Left-handed",n.left,.Toggle(7))
+                    switcher(mut v,"Proportional spacing",n.proportional,.Toggle(8))
+                }
             },
             3 => {
                 labeled(mut v,30,"Strategy",MODES,strategy(a))
@@ -85,8 +89,12 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
             16 => settings(s,mut v),
             17 => menu(s,mut v),
             18 | 19 => confirm_local(s,mut v),
-            20 => shortcuts(mut v),
+            20 => shortcuts(s,mut v),
             21 => input_panel(s,mut v),
+            22 => tab_catalog(s,mut v),
+            23 => tab_guide(s,mut v),
+            24 => repeat_panel(s,mut v),
+            25 => arpeggio_plan(s,mut v),
             _ => playback(s,mut v)
         }
     }

@@ -48,6 +48,7 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
         },
         7 => { s.setup.labels = std.num.min(5u64,n); s.hidden = false; s.reveal = false },
         8 => {
+            if is_tab(s.setup) { return true }
             let chart = remeter(s.chart,n)
             if !chart.error.is_empty() { s.notice = chart.error; return true }
             silence(mut s,.Stopped,mut c)
@@ -70,7 +71,11 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
 priv fn toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     match id {
         1 => { s.setup.click = !s.setup.click; rebuild(mut s,mut c) },
-        2 => { s.setup.demo = !s.setup.demo; rebuild(mut s,mut c) },
+        2 => {
+            if is_tab(s.setup) && s.setup.study.assist==IMPROVISE { return }
+            s.setup.demo = !s.setup.demo
+            rebuild(mut s,mut c)
+        },
         3 => {
             if s.setup.labels==5 && !s.reveal { s.setup.labels = 0; s.hidden = false }
             else { s.hidden = !s.hidden || s.reveal }
@@ -192,28 +197,27 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
             let previous = s.panel
             s.panel = panel
             s.error = ""
-            if panel==6 && s.setup.study.level>0 && previous!=5 { s.lesson = s.setup.study.level }
+            if panel==6 && !is_tab(s.setup) && s.setup.study.level>0 && previous!=5 { s.lesson = s.setup.study.level }
             if panel!=19 { s.journal.pending = .None }
             if panel==14 { s.scratch = "" }
             if panel==7 { s.journal.flagged = s.index }
             if panel==15 { s.journal.page = 0; checkpoint(mut s,mut c) }
             if panel==1 { edit_chart(mut s) }
-            if panel==4 { s.loop_from = s.first; s.loop_to = s.last }
+            if panel==4 || panel==24 { s.loop_from = s.first; s.loop_to = s.last }
             if panel==10 { s.book.key = s.setup.key }
         },
         .Apply => commit_draft(mut s,false,mut c),
         .Book(action) => book_action(mut s,action,value,mut c),
         .Isolate(n) => {
-            s.first = if n==0 { 0 } else { s.index }
-            s.last = if n==0 { s.chart.segments.len()-1 } else { (s.index+n-1)%s.chart.segments.len() }
-            s.setup.loop_on = true
-            refresh(mut s)
-            seek(mut s,s.first,mut c)
-            s.panel = 0
+            let first = if n==0 { 0u64 } else { s.index }
+            let last = if n==0 { s.chart.segments.len()-1 } else { (s.index+n-1)%s.chart.segments.len() }
+            repeat_range(mut s,first,last,mut c)
             persist(s,mut c)
         },
+        .Tab(act) => tab_action(mut s,act,mut c),
         .Lesson(id) => { s.lesson = id; s.panel = 6 },
         .StartLesson => start_lesson(mut s,s.lesson,mut c),
+        .PracticeArpeggios => practice_arpeggios(mut s,mut c),
         .Rate(id) => {
             s.rating = id
             record_session(mut s,id)

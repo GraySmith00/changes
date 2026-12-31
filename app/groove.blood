@@ -29,6 +29,13 @@ pub fn offbeat(a: Setup) -> u64 {
     PPQ/2
 }
 
+// A dotted beat contains three eighths. In simple meter the second
+// eighth follows the same straight, swung or shuffled grid as the band.
+pub fn eighth_pulse(a: Setup, slot: u64) -> u64 {
+    if subdivisions(a.meter)==3 { return slot*PPQ/3 }
+    slot/2*PPQ+if slot%2==1 { offbeat(a) } else { 0 }
+}
+
 pub fn rhythm(mut notes: Vec<Strike>, a: Setup, start: u64, total: u64) {
     let stride = beats(a.meter)
     // A loop may start on a pickup. Keep the click and drums on the
@@ -155,6 +162,19 @@ pub fn band_field(mut s: State, id: u64, n: u64, mut c: web.Cmds<Msg>) {
     rebuild(mut s,mut c)
 }
 
+pub fn repeat_range(mut s: State, first: u64, last: u64, mut c: web.Cmds<Msg>) {
+    if first>=s.chart.segments.len() || last>=s.chart.segments.len() {
+        s.notice = "Choose two changes in this chart."
+        return
+    }
+    s.first = first
+    s.last = last
+    s.setup.loop_on = true
+    refresh(mut s)
+    seek(mut s,s.first,mut c)
+    s.panel = 0
+}
+
 pub fn band_toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     match id {
         50 => { s.setup.band.only = !s.setup.band.only; rebuild(mut s,mut c) },
@@ -167,18 +187,7 @@ pub fn band_toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
                 tempo(mut s,s.setup.bpm/2,mut c)
             }
         },
-        52 => {
-            if s.loop_from>=s.chart.segments.len() || s.loop_to>=s.chart.segments.len() {
-                s.notice = "Choose two changes in this chart."
-                return
-            }
-            s.first = s.loop_from
-            s.last = s.loop_to
-            s.setup.loop_on = true
-            refresh(mut s)
-            seek(mut s,s.first,mut c)
-            s.panel = 0
-        },
+        52 => repeat_range(mut s,s.loop_from,s.loop_to,mut c),
         _ => if id>=60 && id<=66 {
             s.setup.band.muted ^= 1u64 << (id-60).to_u8()
             send_levels(s,mut c)
@@ -228,23 +237,35 @@ pub fn playback(s: State, mut v: web.View<Msg>) {
     labeled(mut v,3,"Count-in",["Off","1 bar","2 bars"],a.count)
     switcher(mut v,"Metronome",a.click,.Toggle(1))
     switcher(mut v,"Metronome only",a.band.only,.Toggle(50))
-    switcher(mut v,"Demonstration",a.demo,.Toggle(2))
+    if !is_tab(a) || a.study.assist!=IMPROVISE { switcher(mut v,"Demonstration",a.demo,.Toggle(2)) }
     v.h3 { v => v.text("Ensemble") }
     labeled(mut v,50,"Harmony",["Sustained keys","Comping keys","Plucked guitar"],a.band.piano)
     labeled(mut v,51,"Bass",["Root","Root / fifth","Walking"],a.band.bass)
     labeled(mut v,52,"Drums",["Off","Straight eighths","Swing","Blues shuffle"],a.band.groove)
     if a.band.groove==2 && a.meter<2 { row_number(mut v,s.edit,53,"Swing %",a.band.swing,50,75) }
     v.h3 { v => v.text("Repeat") }
+    repeat_panel(s,mut v)
+}
+
+pub fn repeat_panel(s: State, mut v: web.View<Msg>) {
+    if s.panel==24 {
+        v.p { v => v.text("Repeat a tricky change. Select a chord in the tab to set the current bar.") }
+        button(mut v, "row", "timer", .Toggle(51), if s.full_tempo>0 { "Restore tempo" } else { "Half speed" }, "")
+    }
     button(mut v, "row", "", .Isolate(0), "All bars", "")
-    button(mut v, "row", "", .Isolate(1), "Current chord", "")
-    button(mut v, "row", "", .Isolate(2), "Current and next chord", "")
+    button(mut v, "row", "", .Isolate(1), if s.panel==24 { "Current bar · ${s.index+1}" } else { "Current chord" }, "")
+    button(mut v, "row", "", .Isolate(2), if s.panel==24 { "Current and next bar" } else { "Current and next chord" }, "")
+    if s.panel==24 && s.setup.study.assist==LEARN && !s.tab.bars.is_empty() {
+        pair_picker(s,mut v)
+        v.h3 { v => v.text("Custom loop") }
+    }
     let labels: Vec<str> = []
     for i in 0..s.chart.segments.len() {
         let part = s.chart.segments[i]
         labels.push("${i+1} · ${symbol(part.chord)}")
     }
-    labeled(mut v,55,"From change",labels,s.loop_from)
-    labeled(mut v,56,"Through change",labels,s.loop_to)
+    labeled(mut v,55,if s.panel==24 { "From bar" } else { "From change" },labels,s.loop_from)
+    labeled(mut v,56,if s.panel==24 { "Through bar" } else { "Through change" },labels,s.loop_to)
     if s.loop_from>s.loop_to { v.p { v => v.text("This selection crosses the end of the chart.") } }
     button(mut v, "primary", "repeat", .Toggle(52), "Loop selection", "")
 }

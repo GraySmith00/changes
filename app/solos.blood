@@ -1,0 +1,265 @@
+namespace changes
+
+// The first five studies share the studio's ii–V–I. Each pass removes
+// some of the written line before the player takes over the whole form.
+pub const DRILLS: u64 = 5
+pub const LEARN: u64 = 0
+pub const TRADE: u64 = 5
+pub const IMPROVISE: u64 = 6
+
+pub struct Solo {
+    pub id: str
+    pub name: str
+    pub short: str
+    pub form: str
+    pub chart: str = STANDARD_CHART
+    pub tempo: u64
+    pub groove: u64 = 0
+    pub learn: str
+    pub trade: str
+    pub free: str
+    pub variations: [str;2]
+    pub why: str
+    pub easier: str
+    pub check: str
+}
+
+pub const SOLOS: [Solo;8] = [
+    Solo {
+        id: "tab-arpeggios", name: "Arpeggios on every chord", short: "Play arpeggios", form: "Major ii–V–I", tempo: 60,
+        learn: "Pick one note per beat. Play root, 3rd, 5th, 7th on each chord. Reverse the order in bar 4.",
+        trade: "Answer with a rising arpeggio from the root in bar 2. In bar 4, start on the 7th and come back down to the root.",
+        free: "Choose a different starting tone on each chord. Keep four steady beats and change direction whenever you run out of room.",
+        variations: [
+            "Play only two notes of each arpeggio. Keep the pulse going and sing the other two during the rests.",
+            "Climb on one chord and descend on the next. Start each new arpeggio on the closest chord tone you can find."
+        ],
+        why: "An arpeggio spells a chord one note at a time. Say the degrees as you pick. Listen for the low 3rd in the minor chord and the higher 7th in the major seventh chord.",
+        easier: "Play just beats 1 and 3 for one loop. Add beat 2, then beat 4. Mute the demo and keep the quarter notes even.",
+        check: "Can you play two loops without stopping at a change, then start on the 3rd instead of the root?"
+    },
+    Solo {
+        id: "tab-links", name: "Connect the arpeggios", short: "Connect the shapes", form: "Major ii–V–I", tempo: 64,
+        learn: "Listen to beat 4 falling one fret into beat 1. Land on the new 3rd, then finish the arpeggio from there.",
+        trade: "Answer the last note of each call one fret lower. On the last bar, move up to the root instead. Fill the remaining beats with chord tones.",
+        free: "Choose the next 3rd before you start a bar. Work backward to a nearby 7th on beat 4, then invent the middle two beats.",
+        variations: [
+            "Leave a beat of silence before each new 3rd. Sing the missing 7th in your head. Can you still feel the pull into the change?",
+            "Keep the 7th to 3rd move on just one change. On the other, hold a note that belongs to both chords and hear its role change."
+        ],
+        why: "A root jump can break the line. The 7th of ii sits a semitone above the 3rd of V. The 7th of V falls the same distance into the 3rd of I.",
+        easier: "Loop bars 1–2 and play only beat 4 into beat 1. Repeat with bars 2–3. Sing each landing before you pick it.",
+        check: "Can you hear both one-fret resolutions with the backing muted, then change the other notes without losing them?"
+    },
+    Solo {
+        id: "tab-motif", name: "Turn three notes into a motif", short: "Repeat a rhythm", form: "Major ii–V–I", tempo: 70,
+        learn: "Clap the rhythm first. Enter on the & of 1, play beat 2 and the & of 2, then leave space. Hear the longer answer in bar 4.",
+        trade: "Copy the rhythm of the call with three notes from the new chord. Stop on beat 3 so the next phrase has room to breathe.",
+        free: "Sing a three-note idea. Repeat its rhythm over the next two chords, then stretch the last note or move the whole idea one beat later.",
+        variations: [
+            "Play a short question. Start your answer on the same beat and reverse the direction of the melody. Leave two beats of silence.",
+            "Keep the three-note rhythm for one loop. On the next, start on a different beat and keep only the ending of the idea."
+        ],
+        why: "A motif is a short idea the ear can recognize. The repeated rhythm holds these bars together even when the pitches change. Rests give the listener time to hear the answer.",
+        easier: "Mute the strings and pick the rhythm. Use one pitch per bar before adding the other two notes.",
+        check: "Can you keep the rhythm recognizable for three bars, then make a clear ending in the fourth?"
+    },
+    Solo {
+        id: "tab-passing", name: "Fill the gaps with scale steps", short: "Add passing tones", form: "Major ii–V–I", tempo: 68,
+        learn: "Play only the numbered beats. On the next loop, add the passing notes on the & counts. Keep the chord tones louder.",
+        trade: "Answer each call with a descending line. Put a scale step between two chord tones a 3rd apart, then rest.",
+        free: "Alternate a short arpeggio with a stepwise answer. Use one passing note per bar, then try two without moving the landings.",
+        variations: [
+            "Skip up a 3rd and walk back down through the middle note. Move that shape to the next chord and change the rhythm.",
+            "Create a gap by resting on an offbeat. Next time through, put a passing tone in that gap. Which version sings better?"
+        ],
+        why: "A passing tone fills the space between two chord tones. The scale note on the offbeat creates motion while the stronger beats still tell you which chord is playing.",
+        easier: "Loop bar 1. Play its first two numbered beats, sing the note between them, then pick all three.",
+        check: "Can you remove the passing notes and still hear the same line? Can you add them back at different points?"
+    },
+    Solo {
+        id: "tab-enclose", name: "Enclose the next target", short: "Enclose a target", form: "Major ii–V–I", tempo: 62,
+        learn: "On beat 4, play above the next 3rd. On the &, play one fret below it. Resolve up on beat 1. Let the arrival ring.",
+        trade: "Resolve the first enclosure on beat 1 of bar 2. In bar 4, make up your own enclosure and land on the root.",
+        free: "Pick just one change to enclose each loop. On the other changes, land directly. Notice how the extra tension draws attention.",
+        variations: [
+            "Aim for a 5th instead of a 3rd. Play a scale note above it, a half step below it, then the 5th. Keep the rest of the phrase simple.",
+            "Move the enclosure inside a bar. Play the neighbors on beat 2 and its &, then land on beat 3. Rest before the next chord."
+        ],
+        why: "An enclosure circles a target from opposite sides. Here the upper neighbor belongs to the key. The lower neighbor is a chromatic pickup. Its job is to resolve immediately.",
+        easier: "Loop bars 2–3. Start with the landing alone. Add the note on the & of 4, then add the upper neighbor on 4.",
+        check: "Can you land on the 3rd in time after either a single approach or a two-note enclosure?"
+    },
+    Solo {
+        id: "tab-long-line", name: "One continuous line", short: "One continuous line", form: "Major ii–V–I", tempo: 76,
+        chart: "| Dm7 | G7 | Cmaj7 | Cmaj7 | Dm7 | G7 | Cmaj7 | Cmaj7 |",
+        learn: "Follow the two one-fret landings in bars 2–3. Hear how the next four bars reach the same notes with enclosures and a different rhythm.",
+        trade: "Take the even bars. Keep the first landing, borrow the call’s rhythm and write a new ending. Leave beat 4 of bar 8 empty.",
+        free: "Play two four-bar phrases. Keep the same two landings in both. Use arpeggios in the first phrase and enclosures in the second.",
+        variations: [
+            "Bring back the falling three-note idea twice. Keep its rhythm and change the last note each time. Enclose only the final landing.",
+            "Sing your own two-bar question. Play it, leave a whole bar open and answer in the fourth. Repeat with a different ending."
+        ],
+        why: "The second phrase changes the route while keeping the destination. Listen for a scale run, a pause, then a familiar fragment returning with a new pickup.",
+        easier: "Loop bars 1–4, then 5–8. Play only the highlighted landings first. Add the last beat before each landing, then the rest of the line.",
+        check: "Can you make the second phrase sound related to the first without copying it note for note?"
+    },
+    Solo {
+        id: "tab-turn", name: "A turn in the harmony", short: "A turn in the harmony", form: "I–vi–ii–V", tempo: 78, groove: 1,
+        chart: "| Cmaj7 | Am7 | Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 |",
+        learn: "Compare bars 2 and 6. The same rhythm returns, but the minor 3rd rises a half step to a major 3rd. Hear it pull toward the next root.",
+        trade: "Answer with the same rhythm in bars 2 and 6. Change only the 3rd when vi turns dominant. On V, lead back to the first chord.",
+        free: "Build a four-bar idea. Repeat it over the second half, adjusting the 3rd in bar 6 and leaving a gap before your final pickup.",
+        variations: [
+            "Keep bars 2 and 6 sparse. Hold each chord’s 3rd and listen to the distance to the next root. Fill the other bars with a repeating rhythm.",
+            "Play through once with arpeggios. Repeat the rhythm with different notes and approach the first chord from below on the final &."
+        ],
+        why: "The second time through, a dominant chord takes the place of the minor vi. Its raised 3rd points up a semitone to the root of ii. A repeated motif lets that single change stand out.",
+        easier: "Compare bars 2–3 and 6–7. First play just the two different 3rds and their destinations. Add the repeated rhythm when you can sing both.",
+        check: "Can you make the minor and dominant versions sound different using just one changed pitch?"
+    },
+    Solo {
+        id: "tab-blues", name: "Call and response blues", short: "Call and response blues", form: "Shuffle blues", tempo: 82, groove: 3,
+        chart: "| C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7 |",
+        learn: "Count long–short eighths. Repeat the opening idea, then follow the 7th down a fret in bars 4–5 and up a fret in bars 10–11.",
+        trade: "Listen for a call in each odd bar. Answer with two or three notes in the next bar. Keep the shuffle pulse moving through every rest.",
+        free: "Tell a three-part story. Ask a question in bars 1–4, repeat it over IV in 5–8, then answer it with the 3rds of V, IV and I.",
+        variations: [
+            "Limit the call to two notes. Answer with the same shuffle rhythm on a different pair of strings. Leave the next bar for the band.",
+            "Play two choruses. Keep the opening call in both. In the second, save the high notes and the busiest rhythm for bars 9–12."
+        ],
+        why: "The same rhythm can belong to all three dominant chords. A half-step rise into the major 3rd gives the call a blues inflection. The final dominant chord turns the line back toward the top.",
+        easier: "Try just bars 4–5, then 10–11. Say the bar numbers through the long holds so the change to IV never catches you by surprise.",
+        check: "Can you play a full chorus, make bar 5 unmistakable and find the top again without counting on the screen?"
+    }
+]
+
+// Each example extracts the tail of one measure and the beginning of
+// the next. Pitches always come from the transposed, displayed line.
+pub struct StudyPair {
+    pub first: u64
+    pub tail: u64
+    pub head: u64
+    pub cue: str
+}
+
+priv fn pair(bar_number: u64, tail: u64, head: u64, cue: str) -> StudyPair {
+    StudyPair { first:bar_number-1, tail, head, cue:cue.clone() }
+}
+
+pub fn study_pairs(i: u64) -> Vec<StudyPair> {
+    match i {
+        0 => [
+            pair(1,4,4,"Say the degrees as you pick. Find the next root before you finish the first arpeggio."),
+            pair(3,4,4,"Pick the 7th again on the downbeat. Come down the same four notes without speeding up.")
+        ],
+        1 => [
+            pair(1,1,1,"Play only beat 4 into beat 1. Hold the new 3rd while you sing the rest of the arpeggio."),
+            pair(2,1,1,"Resolve the 7th down a semitone. Keep that move and change the two notes before it.")
+        ],
+        2 => [
+            pair(1,3,3,"Enter on the & of 1 in both bars. Repeat the rhythm on the new chord and rest for two beats."),
+            pair(3,3,3,"Keep the rhythm, reverse the direction, then hold the last note through beat 3.")
+        ],
+        3 => [
+            pair(1,1,3,"Land on the 3rd, then put a passing tone on the & of 1. Leave it out on alternate loops."),
+            pair(2,1,3,"Rest on beat 4. In the next bar, connect the 3rd to the root by stepping down the scale.")
+        ],
+        4 => [
+            pair(1,2,1,"Count 4, &, 1. Start one step above the new 3rd, go a semitone below it and resolve up."),
+            pair(2,2,1,"Sing the arrival over the last beat. Play only the lower approach, then put the upper note back.")
+        ],
+        5 => [
+            pair(1,1,1,"Delay the 7th until the & of 4. Land a semitone lower on beat 1 and leave the 3rd ringing."),
+            pair(5,2,1,"Aim for the same 3rd as in bar 2. Approach it from both sides instead of going straight down."),
+            pair(6,2,1,"Resolve on beat 1. Answer with the falling three-note motif, then make up a different ending.")
+        ],
+        6 => [
+            pair(2,1,1,"Listen to the minor 3rd rising a whole step into the next root. Compare the same spot in bars 6–7."),
+            pair(6,1,1,"Raise the 3rd from bar 2 by a half step. Feel how the shorter step pulls you into the next root.")
+        ],
+        _ => [
+            pair(4,1,1,"Follow the 7th down a semitone to the 3rd of IV. Hum the change before playing it."),
+            pair(8,2,1,"Keep the & late in the shuffle. Circle the 3rd of V and hold it for a full beat."),
+            pair(10,1,1,"Take the 7th up a semitone to the home 3rd. Answer with the opening rhythm.")
+        ]
+    }
+}
+
+// Eight slots per measure, one per written eighth. A dash extends a note
+// or rest. Letters mark the note's musical job, independent of its degree.
+// a arpeggio, t landing, m motif, p passing tone, c approach, n ninth.
+pub struct WrittenBar { pub notes: str, pub cue: str }
+
+priv fn bar(notes: str, cue: str) -> WrittenBar {
+    WrittenBar { notes: notes.clone(), cue: cue.clone() }
+}
+
+pub fn written_solo(i: u64) -> Vec<WrittenBar> {
+    match i {
+        0 => [
+            bar("aD3 - aF3 - aA3 - aC4 -", "Root up to the minor 7th"),
+            bar("aG3 - aB3 - aD4 - aF4 -", "Major 3rd and minor 7th"),
+            bar("aC3 - aE3 - aG3 - aB3 -", "Listen for the major 7th"),
+            bar("aB3 - aG3 - aE3 - aC3 -", "Reverse the same four notes")
+        ],
+        1 => [
+            bar("aD3 - aF3 - aA3 - aC4 -", "Finish on the minor 7th"),
+            bar("tB3 - aD4 - aG4 - aF4 -", "Down one fret to the 3rd"),
+            bar("tE4 - aC4 - aG3 - aB3 -", "Resolve 7th to 3rd again"),
+            bar("tC4 - aG3 - aE3 - aC3 -", "Up one fret to the root")
+        ],
+        2 => [
+            bar("r mF4 mA4 mC5 r - - -", "Three notes, then two beats off"),
+            bar("r mB3 mD4 mF4 r - - -", "Same rhythm, new 3rd"),
+            bar("r mE4 mG4 mB4 r - - -", "Repeat over the home chord"),
+            bar("r mG4 mE4 tC4 - - r -", "Turn it around and hold the root")
+        ],
+        3 => [
+            bar("aD3 pE3 aF3 pG3 aA3 - aC4 -", "Climb by step, then skip"),
+            bar("tB3 pC4 aD4 pE4 aF4 - r -", "Land on the 3rd and climb"),
+            bar("tE4 pD4 aC4 - aG3 pA3 aB3 -", "Descend, then turn back up"),
+            bar("tC4 - aG3 pF3 aE3 - r -", "Leave the last beat open")
+        ],
+        4 => [
+            bar("aF3 - aA3 - r - cC4 cA#3", "Above, below the next 3rd"),
+            bar("tB3 - - - aD4 - cF4 cD#4", "Land, then set up the next 3rd"),
+            bar("tE4 - - - aG4 - aE4 -", "Let the 3rd ring for two beats"),
+            bar("aC4 - aB3 - tC4 - r -", "Release the tension on the root")
+        ],
+        5 => [
+            bar("r aD3 aF3 aA3 pG3 aF3 aA3 aC4", "Start late, climb to the 7th"),
+            bar("tB3 - aD4 pE4 aF4 - - -", "Hold the 7th across beat 4"),
+            bar("tE4 - r mG4 mE4 mC4 r -", "Answer with a falling motif"),
+            bar("r mG4 mE4 mC4 nD4 - aE4 -", "Repeat, then lean on the 9th"),
+            bar("aF4 aA4 aF4 pE4 aD4 - cC4 cA#3", "Enclose the 3rd of V"),
+            bar("tB3 - aG3 aB3 aD4 - cF4 cD#4", "Answer with a second enclosure"),
+            bar("tE4 - mG4 mE4 mC4 - aB3 -", "Bring back the falling motif"),
+            bar("tC4 - - - r - - -", "Stop early and hear the bass")
+        ],
+        6 => [
+            bar("tE4 mG3 mB3 mE4 - - r -", "A leap and a rising call"),
+            bar("tC4 - mE4 mG4 mE4 - tC4 -", "Minor 3rd opens and closes"),
+            bar("tD4 pE4 aF4 aA4 aF4 - aC4 -", "Climb to the 5th, fall to the 7th"),
+            bar("tB3 - aD4 - r - cF4 cD#4", "Circle the home chord’s 3rd"),
+            bar("tE4 mG3 mB3 mE4 - - r -", "Resolve, then repeat the call"),
+            bar("tC#4 - mE4 mG4 mE4 - tC#4 -", "Major 3rd replaces minor 3rd"),
+            bar("tD4 - aF4 pG4 aA4 - aF4 -", "Resolve up to the root of ii"),
+            bar("tF4 - aD4 aB3 r - cF4 cD#4", "Prepare the 3rd of I")
+        ],
+        _ => [
+            bar("r cEb4 tE4 mG4 mBb4 - r -", "Rise to the major 3rd"),
+            bar("aG4 - aE4 - tC4 - r -", "Answer down the arpeggio"),
+            bar("r cEb4 tE4 mG4 mBb4 - aG4 -", "Repeat the call, extend the tail"),
+            bar("aE4 - aG4 - aC5 - aBb4 -", "Set up IV with the 7th"),
+            bar("tA4 - aF4 - aC4 - r -", "One fret down to the 3rd of IV"),
+            bar("r cAb4 tA4 mC5 mA4 - aEb4 -", "Move the call to IV"),
+            bar("tE4 - aG4 mBb4 mG4 - r -", "Rise from the 7th of IV"),
+            bar("aC4 - r - aG3 - cC4 cA#3", "Enclose the 3rd of V"),
+            bar("tB3 - aD4 aF4 aG4 - r -", "Spell V from its 3rd"),
+            bar("tA4 - aF4 aC4 aF4 - aEb4 -", "Fall back to IV"),
+            bar("tE4 - aG4 mBb4 mG4 - aE4 -", "Rise a fret to the home 3rd"),
+            bar("aD4 - aB3 - aG3 - aB3 -", "Turn back toward the top")
+        ]
+    }
+}

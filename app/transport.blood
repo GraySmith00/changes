@@ -207,6 +207,7 @@ pub fn frame(mut s: State, now: f64, mut c: web.Cmds<Msg>) -> bool {
     if s.clock.waiting || !running(s.clock) || now<s.clock.launch { return false }
     let old = s.index
     let preview = visible_answer(s)
+    let slot = if is_tab(s.setup) { tab_cursor(s) } else { 0u64 }
     let step = s.clock.beat
     let count = s.clock.count
     let seconds = s.clock.active.to_u64()
@@ -250,7 +251,7 @@ pub fn frame(mut s: State, now: f64, mut c: web.Cmds<Msg>) -> bool {
     let fraction = (absolute-part.start.to_f64())/part.length.to_f64()
     c.port("app","frame ${fraction*100.0}")
     let expired = s.ear.armed && measure(mut s,now-0.25-std.num.max(0.0,s.ear.delay_ms.to_f64()/1000.0))
-    expired || preview!=visible_answer(s) || old!=s.index || step!=s.clock.beat || count!=0 || seconds!=s.clock.active.to_u64() || loops!=s.clock.loops
+    expired || (is_tab(s.setup) && slot!=tab_cursor(s)) || preview!=visible_answer(s) || old!=s.index || step!=s.clock.beat || count!=0 || seconds!=s.clock.active.to_u64() || loops!=s.clock.loops
 }
 
 pub fn toggle_loop(mut s: State, mut c: web.Cmds<Msg>) {

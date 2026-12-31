@@ -6,7 +6,7 @@ import path from 'node:path'
 
 const hit=(page,name)=>page.getByRole('button',{name,exact:true}).click()
 const digest=x=>createHash('sha256').update(x).digest('hex')
-const mime={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.css':'text/css','.webmanifest':'application/manifest+json'}
+const mime={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.css':'text/css','.webmanifest':'application/manifest+json','.pdf':'application/pdf'}
 const fromFolder=file=>fs.readFileSync(path.join('dist',file))
 
 test('nested static deployment, offline boot, exercises and atomic upgrade',async({page,context,browserName,browser})=>{
@@ -60,6 +60,7 @@ test('nested static deployment, offline boot, exercises and atomic upgrade',asyn
    expect(cache.mime).toEqual('application/wasm')
    expect(cache.urls).toContain('/guitar/studio.wasm')
    expect(cache.urls).toContain('/guitar/tick.js')
+   expect(cache.urls).toContain('/guitar/Changes-Solo-Tabs.pdf')
    expect(cache.manifest.icons.map(i=>i.sizes)).toEqual(['192x192','512x512'])
    expect(cache.names).toHaveLength(1)
    await hit(page,'Exercises')
@@ -73,6 +74,14 @@ test('nested static deployment, offline boot, exercises and atomic upgrade',asyn
    await context.setOffline(true)
    await page.reload()
    await expect(page.locator('h1')).toHaveText('Em7')
+   await hit(page,'Solo tabs')
+   const pdf=await page.getByRole('link',{name:'Download practice book'}).evaluate(async a=>{
+     const r=await fetch(a.href)
+     const bytes=await r.arrayBuffer()
+     return [r.status,r.headers.get('content-type'),bytes.byteLength,new TextDecoder().decode(bytes.slice(0,5))]
+   })
+   expect(pdf).toEqual([200,'application/pdf',fromFolder('Changes-Solo-Tabs.pdf').length,'%PDF-'])
+   await hit(page,'Studio')
    await hit(page,'Progress')
    await expect(page.getByRole('dialog')).toContainText('Confident')
    await hit(page,'Close')

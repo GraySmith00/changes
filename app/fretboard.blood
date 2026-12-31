@@ -147,7 +147,7 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
     let phrase: Vec<Position> = []
     if !s.path.is_empty() && visible_answer(s) {
         let i = if assistance(s)==4 { following(s) } else { s.index }
-        if a.preset=="stops" { pair = partner(a,s.chart.segments[i].chord,s.path[i]) }
+        if double_stops(a) { pair = partner(a,s.chart.segments[i].chord,s.path[i]) }
         else if a.study.layer==5 { phrase = arpeggio(a,s.chart.segments[i].chord,s.path[i]) }
     }
     v.section { v =>

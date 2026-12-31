@@ -1,0 +1,475 @@
+namespace changes
+
+priv fn tab_type(i: u64) -> str { if i<DRILLS { "Exercise" } else { "Practice solo" } }
+
+pub fn tab_book(mut v: web.View<Msg>) {
+    v.el("a") { v =>
+        v.class("tab-book")
+        v.attr("href","./Changes-Solo-Tabs.pdf")
+        v.attr("download","Changes-Solo-Tabs.pdf")
+        v.aria_label("Download practice book")
+        v.attr("title","All eight tabs in C · Standard tuning · 9 pages")
+        icon(mut v,"download")
+        v.text("Practice book")
+        span(mut v,"pdf-label","PDF")
+    }
+}
+
+pub fn tab_catalog(s: State, mut v: web.View<Msg>) {
+    let done = Vec.filled(SOLOS.len(),false)
+    let count = 0u64
+    for entry in s.journal.log.entries {
+        if entry.level<=LESSONS.len() || entry.rating!=3 { continue }
+        let n = entry.level-LESSONS.len()-1
+        if !done[n] { done[n]=true; count+=1 }
+    }
+    v.div { v =>
+        v.class("tab-catalog")
+        v.div { v =>
+            v.class("path-title")
+            v.h2 { v => v.text("Solo tabs") }
+            if count>0 { span(mut v,"path-count","$count / ${SOLOS.len()}") }
+        }
+        for i in 0..SOLOS.len() {
+            if i==0 || i==DRILLS {
+                v.h3 { v => v.class("eyebrow"); v.text(if i==0 { "Exercises" } else { "Practice solos" }) }
+            }
+            let item = SOLOS[i]
+            let chosen = is_tab(s.setup) && i==tab_index(s.setup)
+            v.button { v =>
+                v.class("tab-choice${active(chosen)}")
+                v.on_click(.Tab(.Choose(i)))
+                if chosen { v.attr("aria-current","step") }
+                span(mut v,"index",two(i+1))
+                v.div { v =>
+                    v.strong { v => v.text(item.short) }
+                    if i>=DRILLS { v.small { v => v.text("${item.form} · ${item.tempo} BPM") } }
+                }
+                if done[i] { icon(mut v,"check"); span(mut v,"sr-only","Self-reported complete") }
+                else if chosen { icon(mut v,"right") }
+            }
+        }
+        if is_tab(s.setup) { button(mut v,"plain tab-help","book",.Open(23),"How to practice","") }
+        tab_book(mut v)
+    }
+}
+
+priv fn pass_description(item: Solo, pass: u64) -> str {
+    match pass { LEARN=>item.learn.clone(), TRADE=>item.trade.clone(), _=>item.free.clone() }
+}
+
+pub fn pass_name(pass: u64) -> str {
+    match pass { LEARN=>"Learn", TRADE=>"Trade bars", _=>"Improvise" }
+}
+
+pub fn pair_line(s: State, pair: StudyPair) -> str {
+    let before = s.tab.bars[pair.first].notes
+    let after = s.tab.bars[pair.first+1].notes
+    let a: Vec<str> = []
+    let b: Vec<str> = []
+    for i in before.len()-pair.tail..before.len() { a.push(spelled(before[i].pitch)) }
+    for j in 0..pair.head { b.push(spelled(after[j].pitch)) }
+    "${std.text.join(a," ")} → ${std.text.join(b," ")}"
+}
+
+pub fn pair_picker(s: State, mut v: web.View<Msg>) {
+    v.h3 { v => v.text("Loop a change") }
+    for pair in study_pairs(tab_index(s.setup)) {
+        let start = pair.first
+        let from = symbol(s.chart.segments[start].chord)
+        let to = symbol(s.chart.segments[start+1].chord)
+        v.button { v =>
+            v.class("row guide-pass study-pair${active(s.first==start && s.last==start+1)}")
+            v.on_click(.Tab(.Pair(start)))
+            v.div { v =>
+                span(mut v,"pair-name","Bars ${start+1}–${start+2} · $from → $to")
+                v.strong { v => v.text(pair_line(s,pair)) }
+                v.p { v => v.text(pair.cue) }
+            }
+            icon(mut v,"repeat")
+        }
+    }
+}
+
+priv fn tab_cue(s: State, i: u64) -> str {
+    let idea = s.setup.study.solo_prompt
+    if s.setup.study.assist==IMPROVISE && idea>0 { return SOLOS[i].variations[idea-1].clone() }
+    if s.setup.study.assist==LEARN && s.last==s.first+1 && !s.tab.bars.is_empty() {
+        for pair in study_pairs(i) {
+            if s.first==pair.first { return "${pair_line(s,pair)} · ${pair.cue}" }
+        }
+    }
+    pass_description(SOLOS[i],s.setup.study.assist)
+}
+
+pub fn tab_guide(s: State, mut v: web.View<Msg>) {
+    let i = tab_index(s.setup)
+    let item = SOLOS[i]
+    v.h3 { v => v.text(item.name) }
+    v.p { v => v.text(item.why) }
+    v.h3 { v => v.text("Three passes · ${item.tempo} BPM to start") }
+    v.p { v => v.text("Spend two loops on each pass. Slow down if you lose the pulse. In Improvise, use Next idea to change one thing at a time.") }
+    for pass in [LEARN,TRADE,IMPROVISE] {
+        v.button { v =>
+            v.class("row guide-pass${active(s.setup.study.assist==pass)}")
+            v.on_click(.Tab(.Pass(pass)))
+            v.div { v =>
+                v.strong { v => v.text(pass_name(pass)) }
+                v.p { v => v.text(pass_description(item,pass)) }
+            }
+            icon(mut v,"right")
+        }
+    }
+    if s.setup.study.assist==LEARN && !s.tab.bars.is_empty() { pair_picker(s,mut v) }
+    v.h3 { v => v.text("Make it easier") }
+    v.p { v => v.text(item.easier) }
+    v.h3 { v => v.text("Check yourself") }
+    v.p { v => v.text(item.check) }
+    button(mut v,"row","check",.Open(7),"Reflect on this tab","")
+    button(mut v,"row","range",.Open(25),"Arpeggios on my Studio chart","")
+    tab_book(mut v)
+    v.h3 { v => v.text("How to read the tab") }
+    v.p { v => v.text("Read left to right. The top line is string 1, the thinnest string. A number is the fret to pick. Zero is an open string. With a capo, count from the capo.") }
+    v.p { v => v.class("hint"); v.text("Count 1 & 2 & 3 & 4 &. Each column is one eighth note. A dash means let the note ring. A dot means rest. With swing or shuffle, the & comes later.") }
+    v.p { v => v.class("hint"); v.text("Tap a fret to hear it or a chord to start from that bar. Use Loop bars to repeat a transition.") }
+    v.p { v => v.class("hint"); v.text("Select a colored technique to highlight its notes. On lines with several techniques, turn on Hear selected only. Add one technique per loop and keep counting through the gaps.") }
+    if s.tab.techniques==0 { return }
+    v.h3 { v => v.text("In this line") }
+    for j in 0..TECHNIQUES.len() {
+        if !includes_technique(s.tab.techniques,j) { continue }
+        v.div { v =>
+            v.class("guide-key technique-$j")
+            span(mut v,"tech-label",TECHNIQUES[j])
+            v.p { v => v.text(TECHNIQUE_TIPS[j]) }
+        }
+    }
+}
+
+priv fn tab_tuning(a: Setup) -> str {
+    let n = a.neck
+    let extra = if n.capo>0 { " · Capo ${n.capo}" } else { "" }
+    let timing = match a.band.groove { 2=>" · Swing",3=>" · Shuffle",_=>"" }
+    "${TUNING_NAMES[n.tuning]} tuning$extra · 4/4$timing"
+}
+
+priv fn tab_title(s: State, i: u64, mut v: web.View<Msg>) {
+    let item = SOLOS[i]
+    v.div { v =>
+        v.class("tab-title")
+        v.div { v =>
+            v.class("tab-name")
+            v.div { v =>
+                v.class("tab-meta")
+                button(mut v,"plain browse-tabs","list",.Open(22),"All tabs","All tabs")
+                span(mut v,"eyebrow","${tab_type(i)} ${two(i+1)}")
+                span(mut v,"tab-form","${item.form} · ${s.chart.bars} bars")
+                if s.width>=910 { span(mut v,"tab-tuning",tab_tuning(s.setup)) }
+            }
+            v.h1 { v => v.text(item.name) }
+        }
+        v.div { v =>
+            v.class("tab-actions")
+            key_choice(s.setup,mut v)
+            button(mut v,"soft tab-guide","book",.Open(23),"Guide","Practice guide")
+            if s.book.shared { button(mut v,"plain personal","restart",.Book(.Personal),"My setup","Return to my setup") }
+            button(mut v,"subtle tab-focus",if s.focused { "exit" } else { "focus" },.Toggle(4),"","Focus view")
+        }
+    }
+}
+
+priv fn tab_controls(s: State, i: u64, mut v: web.View<Msg>) {
+    let a = s.setup
+    let pass = a.study.assist
+    v.section { v =>
+        v.class("tab-coach")
+        v.aria_label("Practice passes")
+        v.div { v =>
+            v.class("tab-modes")
+            for step in [LEARN,TRADE,IMPROVISE] {
+                v.button { v =>
+                    v.class("tab-pass${active(step==pass)}")
+                    v.attr("aria-pressed",if step==pass { "true" } else { "false" })
+                    v.on_click(.Tab(.Pass(step)))
+                    v.aria_label(pass_name(step))
+                    span(mut v,"pass-index",match step { LEARN=>"1", TRADE=>"2", _=>"3" })
+                    v.text(pass_name(step))
+                }
+            }
+        }
+        if pass==IMPROVISE {
+            v.div { v =>
+                v.class("free-idea")
+                v.p { v => v.id("cue"); v.attr("aria-live","polite"); v.text(tab_cue(s,i)) }
+                v.button { v =>
+                    v.class("soft")
+                    v.on_click(.Tab(.Vary))
+                    v.aria_label("Next idea")
+                    span(mut v,"idea-count","${a.study.solo_prompt+1} / ${1+SOLOS[i].variations.len()}")
+                    v.text("Next idea")
+                    icon(mut v,"right")
+                }
+            }
+        } else if pass!=LEARN || s.last!=s.first+1 {
+            v.p { v => v.id("cue"); v.text(tab_cue(s,i)) }
+        }
+    }
+    v.div { v =>
+        v.class("tab-header")
+        if pass==LEARN && s.last==s.first+1 {
+            v.p { v => v.id("cue"); v.class("pair-cue"); v.text(tab_cue(s,i)) }
+        }
+        v.div { v =>
+            v.class("sheet-tools")
+            if pass==IMPROVISE { span(mut v,"tab-tuning","Backing only") }
+            else {
+                if s.width<910 { span(mut v,"tab-tuning",tab_tuning(a)) }
+                tab_legend(s,mut v)
+                button(mut v,"plain labels-toggle","",.Tab(.Labels),if a.labels==0 { "Notes" } else { "Degrees" },if a.labels==0 { "Show chord degrees" } else { "Show note names" })
+                button(mut v,"demo${active(a.demo)}",if a.demo { "volume" } else { "mute" },.Toggle(2),"Demo",if a.demo { "Mute demonstration" } else { "Hear demonstration" })
+            }
+            let partial = s.first!=0 || s.last+1!=s.chart.bars
+            let loop_label = if !partial { "Loop bars" } else if s.first==s.last { "Bar ${s.first+1}" } else { "Bars ${s.first+1}–${s.last+1}" }
+            button(mut v,"plain tab-loop${active(partial)}","repeat",.Open(24),loop_label,"Loop bars")
+        }
+        if s.tab.highlight>0 { technique_hint(s,mut v) }
+    }
+}
+
+priv fn combination_tip(s: State) -> str {
+    let mask = s.tab.highlight
+    if s.first!=0 || s.last+1!=s.chart.bars {
+        let inside = 0u64
+        for i in 0..s.tab.bars.len() {
+            if selected(s,i) && !tab_answer(s.setup,i) {
+                for note in s.tab.bars[i].notes { inside |= 1u64<<note.technique.to_u8() }
+            }
+        }
+        if (mask & inside)!=mask {
+            for i in 0..s.tab.bars.len() {
+                if tab_answer(s.setup,i) { continue }
+                for note in s.tab.bars[i].notes {
+                    let kind = note.technique
+                    if includes_technique(mask,kind) && !includes_technique(inside,kind) {
+                        return "This loop has no ${TECHNIQUES[kind]} notes. Try bar ${i+1} or choose All bars."
+                    }
+                }
+            }
+        }
+    }
+    for i in 0..TECHNIQUES.len() {
+        if mask==(1u64<<i.to_u8()) { return TECHNIQUE_TIPS[i].clone() }
+    }
+    match mask {
+        3 => "Aim for the landing first. Fill the space before it with two notes from the arpeggio.",
+        6 => "Hold the target, then answer it with the same short rhythm on each chord.",
+        9 | 11 => "Keep chord tones on the beat. Add the scale steps between them on the & counts.",
+        18 => "Sing the landing first. Add its last approach note, then play the whole lead-in.",
+        _ => "Count through the gaps. Add one technique per loop, then change one phrase of your own."
+    }
+}
+
+priv fn technique_hint(s: State, mut v: web.View<Msg>) {
+    let only = s.setup.study.solo_parts!=0
+    let all = s.tab.techniques
+    v.div { v =>
+        v.class("tech-hint")
+        v.p { v => v.text(combination_tip(s)) }
+        if (all & (all-1))!=0 {
+            v.button { v =>
+                v.class("soft tech-solo${active(only)}")
+                v.attr("aria-pressed",if only { "true" } else { "false" })
+                v.on_click(.Tab(.Isolate))
+                icon(mut v,if only { "check" } else { "volume" })
+                v.text("Hear selected only")
+            }
+        }
+        button(mut v,"subtle","close",.Tab(.Highlight(0)),"","Clear techniques")
+    }
+}
+
+priv fn tab_degree(ch: Chord, n: TabNote) -> str {
+    if tone_at(ch.tones,n.pitch.pc) is .Some(t) { return degree_name(t) }
+    if n.technique==5 { return "9" }
+    degree_name(Tone { degree:(n.pitch.letter+7-ch.root.letter)%7+1, semitones:(n.pitch.pc+12-ch.root.pc)%12, pitch:n.pitch })
+}
+
+priv fn tab_position(ch: Chord, n: TabNote) -> str {
+    let role = if tone_at(ch.tones,n.pitch.pc) is .Some(t) { interval_name(t) } else { TECHNIQUES[n.technique].clone() }
+    "${spelled(n.pitch)} · $role · string ${n.pos.string}, fret ${n.pos.fret}"
+}
+
+priv fn tab_staff(s: State, i: u64, mut v: web.View<Msg>) {
+    let a = s.setup
+    let measure = s.tab.bars[i]
+    let ch = s.chart.segments[i].chord
+    let opens = tuning(a.neck)
+    let cursor = if s.index==i && s.clock.phase!=.Stopped && s.clock.count==0 { tab_cursor(s) } else { 8u64 }
+    let counts = ["1","&","2","&","3","&","4","&"]
+    v.div { v =>
+        v.class("tab-staff")
+        v.div { v =>
+            v.class("tab-wires")
+            v.attr("aria-hidden","true")
+            for string in 1..=6 {
+                let note = spelled(tonic(opens[6-string]+a.neck.capo))
+                span(mut v,"tab-wire",if string==1 && note=="E" { "e" } else { note })
+            }
+        }
+        for slot in 0..8 {
+            let count = counts[slot]
+            let step = i*8+slot
+            v.div { v =>
+                v.class("tab-slot${active(cursor==slot)}")
+                span(mut v,"tab-count",count)
+                let label = "·"
+                let kind = ""
+                for note in measure.notes {
+                    if note.slot<slot && note.slot+note.length>slot { label="–" }
+                    if note.slot!=slot { continue }
+                    let p = note.pos
+                    let technique = note.technique
+                    let dim = if s.tab.highlight>0 && !includes_technique(s.tab.highlight,technique) { " faded" } else { "" }
+                    kind = " technique-$technique$dim"
+                    label = if a.labels==0 { spelled(note.pitch) } else { tab_degree(ch,note) }
+                    let beat = if slot%2==0 { "${slot/2+1}" } else { "& of ${slot/2+1}" }
+                    let tip = tab_position(ch,note)
+                    if tone_at(ch.tones,note.pitch.pc).is_some() { tip = "$tip · ${TECHNIQUES[technique]}" }
+                    let playing = cursor>=slot && cursor<slot+note.length && (a.study.solo_parts==0 || dim.is_empty())
+                    let chosen = if s.tab.inspected==step { " inspected" } else { "" }
+                    v.button { v =>
+                        v.class("tab-fret$kind$chosen${active(playing)}")
+                        v.style_attr("grid-row: ${p.string+1}")
+                        v.aria_label("Bar ${i+1}, beat $beat · $tip")
+                        v.attr("title",tip)
+                        v.attr("data-string","${p.string}")
+                        v.attr("data-fret","${p.fret}")
+                        v.attr("data-slot","$slot")
+                        if slot!=measure.notes[0].slot { v.attr("tabindex","-1") }
+                        v.attr("data-technique",TECHNIQUES[technique])
+                        v.on_click(.Tab(.Inspect(step)))
+                        span(mut v,"fret-ink","${p.fret}")
+                    }
+                }
+                span(mut v,"tab-label$kind",label)
+            }
+        }
+    }
+    let cue = measure.cue.clone()
+    if s.tab.inspected/8==i {
+        for n in measure.notes {
+            if n.slot==s.tab.inspected%8 { cue=tab_position(ch,n) }
+        }
+    }
+    v.div { v =>
+        v.class("bar-tip${active(s.tab.inspected/8==i)}")
+        v.text(cue)
+    }
+}
+
+priv fn trade_prompt(s: State, i: u64, mut v: web.View<Msg>) {
+    let ch = s.chart.segments[i].chord
+    let n = s.tab.bars[i].notes[0]
+    for candidate in s.tab.bars[i].notes {
+        if tone_at(ch.tones,candidate.pitch.pc).is_some() { n = candidate; break }
+    }
+    v.div { v =>
+        v.class("answer-space")
+        span(mut v,"eyebrow","Your turn")
+        v.strong { v => v.text("${spelled(n.pitch)} · ${role_at(ch,n.pos.midi)}") }
+        span(mut v,"","String ${n.pos.string} · fret ${n.pos.fret}")
+    }
+    v.div { v => v.class("bar-tip"); v.text("Try this note in your answer") }
+}
+
+priv fn tab_measure(s: State, i: u64, mut v: web.View<Msg>) {
+    let now = s.index==i
+    let ch = symbol(s.chart.segments[i].chord)
+    let free = s.setup.study.assist==IMPROVISE
+    let answer = tab_answer(s.setup,i)
+    let outside = if !selected(s,i) { " outside" } else { "" }
+    v.div { v =>
+        v.class("tab-measure${active(now)}$outside")
+        v.button { v =>
+            v.class("tab-chord")
+            v.on_click(.Seek(i))
+            v.aria_label("Bar ${i+1}, $ch, 4 beats")
+            if now { v.attr("aria-current","step") }
+            span(mut v,"tab-number",two(i+1))
+            v.strong { v => v.text(ch) }
+            if s.setup.study.assist==TRADE && !answer {
+                span(mut v,"call-label",if s.setup.demo { "Listen" } else { "Call" })
+            }
+        }
+        if !free {
+            if answer { trade_prompt(s,i,mut v) } else { tab_staff(s,i,mut v) }
+        }
+        if now { span(mut v,"head tab-head","") }
+    }
+}
+
+priv fn tab_legend(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("tab-legend")
+        for i in 0..TECHNIQUES.len() {
+            if !includes_technique(s.tab.techniques,i) { continue }
+            v.button { v =>
+                let chosen = includes_technique(s.tab.highlight,i)
+                v.class("tech-label technique-$i${active(chosen)}")
+                v.attr("aria-pressed",if chosen { "true" } else { "false" })
+                v.on_click(.Tab(.Highlight(i+1)))
+                v.text(TECHNIQUES[i])
+            }
+        }
+    }
+}
+
+pub fn tabs_workspace(s: State, mut v: web.View<Msg>) {
+    let i = tab_index(s.setup)
+    let free = s.setup.study.assist==IMPROVISE
+    if !s.focused && s.width>=1080 {
+        v.aside { v =>
+            v.class("tab-rail")
+            v.aria_label("Improvisation path")
+            tab_catalog(s,mut v)
+        }
+    }
+    v.div { v =>
+        v.class("tab-lesson")
+        v.attr("data-solo",s.setup.preset)
+        v.attr("data-follow",if running(s.clock) { "on" } else { "off" })
+        tab_title(s,i,mut v)
+        tab_controls(s,i,mut v)
+        if !free && s.tab.bars.is_empty() {
+            v.p { v => v.class("tab-alert"); v.text("This line won’t fit the tuning and capo in one register. Adjust the instrument in Settings or use standard tuning for this tab.") }
+            button(mut v,"soft","range",.Tab(.Standard),"Use standard tuning","")
+        } else {
+            v.section { v =>
+                v.class(if free { "tab-sheet chart-only" } else { "tab-sheet" })
+                v.aria_label(if free { "Chord chart" } else { "Guitar tablature" })
+                for j in 0..s.chart.bars {
+                    let playing = if s.index==j { 1+tab_cursor(s) } else { 0u64 }
+                    let revision = s.revision*100+playing*10+if running(s.clock) && s.clock.count==0 { 1u64 } else { 0u64 }
+                    v.memo(200+j,revision) { v => tab_measure(s,j,mut v) }
+                }
+            }
+            if !free {
+                v.div { v =>
+                    v.class("tab-key")
+                    span(mut v,"tab-hint","Tap a fret to hear it or a technique to highlight it.")
+                    span(mut v,"rhythm-key","–  Hold    ·  Rest")
+                }
+            }
+        }
+        v.div { v =>
+            v.class("tab-check")
+            v.div { v =>
+                span(mut v,"eyebrow","Check yourself")
+                v.p { v => v.text(SOLOS[i].check) }
+            }
+            button(mut v,"plain","check",.Open(7),"Reflect","Reflect")
+            if i+1<SOLOS.len() {
+                button(mut v,"soft next-tab","right",.Tab(.Choose(i+1)),"Next tab","Next tab")
+            } else { button(mut v,"soft","progress",.Open(15),"Progress","View progress") }
+        }
+    }
+}
