@@ -4,7 +4,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
     let a = s.setup
     let n = a.neck
     let title = match s.panel {
-        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", _ => "Playback"
+        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", 10 => "Progressions", 11 => "Preview", 12 => "Share exercise", 13 => "Mixer", _ => "Playback"
     }
     v.div { v =>
         v.class("scrim")
@@ -20,23 +20,10 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
             button(mut v,"subtle","close","","Close",.Open(0))
         }
         match s.panel {
-            1 => {
-                v.p { v => v.text("Separate bars with | and split a bar with a space. Add :2 to mark two beats.") }
-                v.el("textarea") { v =>
-                    v.attr("maxlength","4096")
-                    v.aria_label("Chord sequence")
-                    v.attr("name","chart")
-                    v.attr("spellcheck","false")
-                    v.value_prop(s.draft)
-                    v.on_input(.Field(6))
-                }
-                if !s.error.is_empty() { span(mut v,"error",s.error) }
-                else {
-                    let chart = parse_chart(s.draft,a.meter)
-                    span(mut v,"preview",chart_text(chart))
-                }
-                button(mut v,"primary","","Use chart","",.Apply)
-            },
+            1 => editor(s,mut v),
+            10 => catalog(s,mut v),
+            11 => preview_chart(s,mut v),
+            12 => share_panel(s,mut v),
             2 => {
                 v.h3 { v => v.text("Visible frets") }
                 v.div { v =>
@@ -89,15 +76,8 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
             7 => feedback_panel(s,mut v),
             8 => constraints(s,mut v),
             9 => weights(a.study,mut v),
-            _ => {
-                labeled(mut v,3,"Count-in",["Off","1 bar","2 bars"],a.count)
-                switcher(mut v,"Metronome",a.click,.Toggle(1))
-                switcher(mut v,"Demonstration",a.demo,.Toggle(2))
-                v.h3 { v => v.text("Repeat") }
-                button(mut v,"row","","All bars","",.Isolate(0))
-                button(mut v,"row","","Current chord","",.Isolate(1))
-                button(mut v,"row","","Current and next chord","",.Isolate(2))
-            }
+            13 => mixer(s,mut v),
+            _ => playback(s,mut v)
         }
     }
 }

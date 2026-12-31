@@ -52,7 +52,7 @@ pub fn practice_field(mut s: State, id: u64, n: u64, raw: str, mut c: web.Cmds<M
     if id>=10 && id<=14 { s.picked = .None }
     if id==15 { s.reveal = false; s.hidden = false }
     s.setup = move a
-    if id==15 || id==16 || id==17 || id==18 || id==28 { s.revision += 1 }
+    if id==15 || id==16 || id==18 || id==28 { s.revision += 1 }
     else { rebuild(mut s,mut c) }
 }
 

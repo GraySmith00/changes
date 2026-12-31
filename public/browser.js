@@ -1,4 +1,5 @@
 import {mountWasm} from './blood-dom.js'
+import {hydrateCharts,chartIO,copyLink} from './files.js'
 import {audioHost} from './audio.js'
 
 const root=document.getElementById('app')
@@ -15,6 +16,8 @@ root.addEventListener('bw-port',({detail})=>{
   const arg=detail.slice(split+1)
   switch(op){
     case 'frame': $('.head')?.style.setProperty('--pos',arg+'%');break
+    case 'book':case 'download':case 'import':case 'link':case 'personal':
+      chartIO(op,arg,notify);break
     case 'rating': {
       try {
         const recent=JSON.parse(localStorage.getItem('changes.reflections')||'[]')
@@ -35,6 +38,7 @@ root.addEventListener('bw-port',({detail})=>{
   }
 })
 
+root.addEventListener('click',e=>{if(e.target.closest('[data-copy-link]')) copyLink(notify)})
 const $=s=>root.querySelector(s)
 const click=label=>$('[aria-label="'+label+'"]')?.click()
 function afterPatch(){
@@ -111,6 +115,7 @@ try {
   const observer=new MutationObserver(afterPatch)
   observer.observe(root,{childList:true,attributes:true,subtree:true,attributeFilter:['class']})
   notify(5,innerWidth,'')
+  hydrateCharts(notify)
   if(!storage) notify(7,0,'Local storage is unavailable. You can still practice.')
   afterPatch()
   performance.mark('changes-ready')

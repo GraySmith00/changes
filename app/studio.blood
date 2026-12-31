@@ -14,6 +14,7 @@ pub struct Setup {
     pub click: bool = true
     pub demo: bool = false
     pub line: u64 = 1
+    pub band: Ensemble = Ensemble {}
     pub study: Study = Study {}
     pub guides_only: bool = false
     pub labels: u64 = 0
@@ -23,9 +24,9 @@ pub struct Setup {
 }
 
 pub fn valid_setup(a: Setup) -> bool {
-    a.key<12 && a.name.len()<=120 && a.preset.len()<=64 && a.meter<=3 &&
+    a.key<12 && !a.name.trim().is_empty() && a.name.len()<=120 && a.preset.len()<=64 && a.meter<=3 &&
     a.bpm>=30 && a.bpm<=300 && a.reference>=400 && a.reference<=480 &&
-    a.count<=2 && a.line>=1 && a.line<=4 && valid_study(a.study) && a.labels<6 && valid_neck(a.neck) &&
+    a.count<=2 && a.line>=1 && a.line<=4 && valid_ensemble(a.band) && valid_study(a.study) && a.labels<6 && valid_neck(a.neck) &&
     parse_chart(a.text,a.meter).error.is_empty()
 }
 
@@ -47,6 +48,7 @@ pub enum Msg {
     Apply
     Isolate(u64)
     Tap
+    Book(BookAction)
     Lesson(u64)
     StartLesson
     Rate(u64)
@@ -54,6 +56,7 @@ pub enum Msg {
 
 pub struct State {
     pub setup: Setup
+    pub book: Library = Library {}
     pub chart: Chart
     pub path: Vec<Position> = []
     pub reason: str = ""
@@ -66,6 +69,9 @@ pub struct State {
     pub clock: Transport = Transport {}
     pub score: Vec<Strike> = []
     pub index: u64 = 0
+    pub loop_from: u64 = 0
+    pub loop_to: u64 = 0
+    pub full_tempo: u64 = 0
     pub first: u64 = 0
     pub last: u64 = 0
     pub panel: u64 = 0

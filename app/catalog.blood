@@ -1,0 +1,146 @@
+namespace changes
+
+pub fn catalog(s: State, mut v: web.View<Msg>) {
+    let b = s.book
+    v.div { v =>
+        v.class("stack")
+        button(mut v,"primary","plus","New chart","",.Book(.New))
+        button(mut v,"soft","edit","Edit active","",.Open(1))
+        button(mut v,"soft","","Import JSON","",.Book(.Import))
+    }
+    labeled(mut v,40,"Collection",["All collections","My charts","Foundations","Blues","Jazz","Country & Western swing","Neo-soul & R&B","Modal & fusion"],b.filter)
+    labeled(mut v,41,"Difficulty",LEVELS,b.level)
+    if b.filter<=1 {
+        v.h3 { v => v.text("My charts") }
+        if b.saved.is_empty() { v.p { v => v.text("Charts you save on this device appear here.") } }
+        if b.deleted.is_some() { button(mut v,"soft","restart","Undo delete","",.Book(.Recover)) }
+        for i in 0..b.saved.len() {
+            let d = b.saved[i]
+            v.div { v =>
+                v.class("row")
+                button(mut v,"saved","","${d.setup.name} · ${spelled(tonic(d.setup.key))}","Open ${d.setup.name}",.Book(.Load(i)))
+                button(mut v,"subtle","close","","Delete ${d.setup.name}",.Book(.Delete(i)))
+            }
+        }
+    }
+    let count = 0u64
+    for group in 0..6 {
+        if b.filter!=0 && b.filter!=group+2 { continue }
+        let seen = false
+        for i in 0..PRESETS.len() {
+            let p = PRESETS[i]
+            if p.collection!=group || (b.level>0 && b.level!=p.difficulty) { continue }
+            if !seen { v.h3 { v => v.text(COLLECTIONS[group]) }; seen = true }
+            count += 1
+            v.button { v =>
+                v.class("row library")
+                v.div { v =>
+                    v.strong { v => v.text(p.title) }
+                    v.small { v => v.text("${LEVELS[p.difficulty]} · ${p.bpm} BPM") }
+                }
+                icon(mut v,"right")
+                v.on_click(.Book(.Preset(i)))
+            }
+        }
+    }
+    if count==0 && b.filter!=1 { v.p { v => v.text("Try another difficulty for this collection.") } }
+}
+
+pub fn preview_chart(s: State, mut v: web.View<Msg>) {
+    let p = PRESETS[s.book.preview]
+    let a = preset_setup(s.book.preview,s.book.key)
+    button(mut v,"plain","back","All progressions","",.Open(10))
+    v.h3 { v => v.text(p.title) }
+    v.p { v => v.text("${COLLECTIONS[p.collection]} · ${LEVELS[p.difficulty]} · ${p.bpm} BPM") }
+    v.p { v => v.class("objective"); v.text(p.goal) }
+    labeled(mut v,42,if p.minor { "Minor key" } else { "Major key" },["C","D♭","D","E♭","E","F","F♯","G","A♭","A","B♭","B"],s.book.key)
+    span(mut v,"example",a.text)
+    button(mut v,"primary","studio","Use progression","",.Book(.Use))
+}
+
+pub fn editor(s: State, mut v: web.View<Msg>) {
+    v.input { v =>
+        v.class("wide")
+        v.aria_label("Chart name")
+        v.attr("name","title")
+        v.attr("maxlength","80")
+        v.placeholder("Chart name")
+        v.value_prop(s.book.title)
+        v.on_input(.Field(43))
+    }
+    v.p { v => v.text("Separate bars with | and split a bar with a space. Add :2 to mark two beats.") }
+    v.el("textarea") { v =>
+        v.attr("maxlength","4096")
+        v.attr("name","chart")
+        v.aria_label("Chord sequence")
+        v.placeholder("| Dm7 G7 | Cmaj7 |")
+        v.attr("spellcheck","false")
+        v.value_prop(s.draft)
+        v.on_input(.Field(6))
+    }
+    let chart = parse_chart(s.draft,s.setup.meter)
+    if !s.error.is_empty() { span(mut v,"error",s.error) }
+    else if chart.bars>0 { span(mut v,"preview",chart_text(chart)) }
+    v.div { v =>
+        v.class("stack")
+        button(mut v,"primary","","Use chart","",.Apply)
+        button(mut v,"soft","","Save chart","",.Book(.Save))
+        button(mut v,"soft","","Duplicate","",.Book(.Duplicate))
+        if !s.book.previous.is_empty() { button(mut v,"plain","restart","Undo","",.Book(.Undo)) }
+    }
+    if chart.bars>0 {
+        v.h3 { v => v.text("Measures · ${METERS[s.setup.meter]}") }
+        for i in 0..chart.segments.len() {
+            let part = chart.segments[i]
+            let split = part.length<beats(chart.meter)*PPQ
+            v.div { v =>
+                v.class("row edit-row")
+                span(mut v,"bar-id",two(part.bar+1))
+                span(mut v,"part-name",symbol(part.chord))
+                if split {
+                    v.select { v =>
+                        v.aria_label("Duration ${i+1}")
+                        v.attr("name","length$i")
+                        for n in 1..beats(chart.meter) { option(mut v,n,"$n beats",part.length/PPQ) }
+                        if part.length%PPQ!=0 { option(mut v,0,duration_text(part.length),0) }
+                        v.value_prop(if part.length%PPQ!=0 { "0" } else { "${part.length/PPQ}" })
+                        v.on_change(.Book(.Length(i)))
+                    }
+                }
+                if !split { button(mut v,"plain","","Split","Split ${i+1}",.Book(.Split(i))) }
+                if i>0 { button(mut v,"subtle","back","","Move ${i+1} earlier",.Book(.Swap(i,i-1))) }
+                if i+1<chart.segments.len() { button(mut v,"subtle","right","","Move ${i+1} later",.Book(.Swap(i,i+1))) }
+                if chart.segments.len()>1 { button(mut v,"subtle","close","","Remove ${i+1}",.Book(.Remove(i))) }
+            }
+        }
+        button(mut v,"plain","plus","Add bar","",.Book(.Add))
+    }
+    v.h3 { v => v.text("Active exercise") }
+    v.p { v => v.text("Apply or save your edits before sharing or exporting.") }
+    v.div { v =>
+        v.class("stack")
+        button(mut v,"soft","share","Share exercise","",.Book(.Share))
+        button(mut v,"soft","","Export JSON","",.Book(.Export))
+        button(mut v,"soft","","Import JSON","",.Book(.Import))
+    }
+}
+
+pub fn share_panel(s: State, mut v: web.View<Msg>) {
+    v.h3 { v => v.text(s.setup.name) }
+    v.p { v => v.text("The link opens a temporary exercise without replacing the player’s setup. A local address only works on this computer.") }
+    if !s.book.share_url.is_empty() {
+        v.el("textarea") { v =>
+            v.aria_label("Exercise link")
+            v.attr("name","link")
+            v.attr("readonly","readonly")
+            v.value_prop(s.book.share_url)
+        }
+        v.button { v =>
+            v.class("primary")
+            v.attr("data-copy-link","true")
+            v.text("Copy link")
+        }
+    } else { v.p { v => v.text("For a long chart, use JSON export.") } }
+    button(mut v,"row","","Export JSON","",.Book(.Export))
+    button(mut v,"row","","Import JSON","",.Book(.Import))
+}

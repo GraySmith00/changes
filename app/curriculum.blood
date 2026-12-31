@@ -106,7 +106,11 @@ pub fn start_lesson(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     neck.lo = 0
     neck.hi = neck.frets-neck.capo
     neck.caged = 0
+    s.full_tempo = 0
+    s.book.opened = 1000
+    let mix = Ensemble { levels: s.setup.band.levels.clone(), muted: s.setup.band.muted }
     s.setup = Setup {
+        band: move mix,
         name: lesson.name.clone(), preset: if id==4 { "major251" } else { "lesson$id" },
         neck: move neck, bpm: lesson.tempo, study: move study, text: lesson.text.clone(),
         line: if id==4 { 1 } else { 3 }, reference: s.setup.reference

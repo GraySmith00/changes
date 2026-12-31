@@ -18,12 +18,12 @@ pub fn navigation(s: State, mut v: web.View<Msg>) {
                 v.aria_label("Main navigation")
                 button(mut v,"nav-item active","studio","Studio","Studio",.Open(0))
                 button(mut v,"nav-item","book","Exercises","Exercises",.Open(5))
-                button(mut v,"nav-item","list","Progressions","Progressions",.Open(1))
+                button(mut v,"nav-item","list","Progressions","Progressions",.Open(10))
             }
             v.div { v =>
                 v.class("utilities")
                 button(mut v,"subtle","settings","","Settings",.Open(2))
-                button(mut v,"soft","edit","Edit chart","Edit chart",.Open(1))
+                button(mut v,"soft","share","Share","Share",.Book(.Share))
             }
         }
     }
@@ -34,7 +34,7 @@ pub fn toolbar(s: State, mut v: web.View<Msg>) {
         v.class("toolbar")
         v.button { v =>
             v.class("chart-name")
-            v.on_click(.Open(1))
+            v.on_click(.Open(10))
             span(mut v,"",s.setup.name)
             icon(mut v,"down")
         }
@@ -51,6 +51,8 @@ pub fn toolbar(s: State, mut v: web.View<Msg>) {
             icon(mut v,"down")
         }
         button(mut v,"plain mode","target",match s.setup.line { 4=>"Resolution",3=>"Nearest tone",_=>"Guide tones" },"Practice mode",.Open(8))
+        button(mut v,"plain edit-button","edit","","Edit chart",.Open(1))
+        if s.book.shared { button(mut v,"plain personal","restart","My setup","Return to my setup",.Book(.Personal)) }
         button(mut v,"plain reflect","check","Reflect","Reflect",.Open(7))
         button(mut v,"subtle focus",if s.focused { "exit" } else { "focus" },if s.focused { "Exit focus" } else { "Focus" },"Focus view",.Toggle(4))
     }
@@ -197,7 +199,7 @@ pub fn transport(s: State, mut v: web.View<Msg>) {
                 v.class("tempo")
                 button(mut v,"subtle","minus","","Slower",.Tempo(-1))
                 number(mut v,2,"Tempo",a.bpm,30,300)
-                span(mut v,"unit","BPM")
+                span(mut v,"unit",if a.meter>=2 { "♩. BPM" } else { "♩ BPM" })
                 button(mut v,"subtle","plus","","Faster",.Tempo(1))
                 button(mut v,"tap","","Tap","Tap tempo",.Tap)
             }

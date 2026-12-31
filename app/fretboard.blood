@@ -113,7 +113,8 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
         2 => if a.minor { 5u64 } else { 4u64 },
         _ => if a.minor { 1u64 } else { 0u64 }
     }
-    let keys = scale(tonic(s.setup.key),sid)
+    let key = if a.preset=="movingfive" { s.chart.segments[s.index].chord.root } else { tonic(s.setup.key) }
+    let keys = scale(key,sid)
     let opens = tuning(n)
     v.section { v =>
         v.class("fretboard")

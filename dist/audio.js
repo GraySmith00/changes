@@ -12,24 +12,71 @@ export class Rack {
       return node
     })
     this.live = new Set()
+    this.noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
+    const noise=this.noise.getChannelData(0)
+    let seed=127
+    for(let i=0;i<noise.length;i++){
+      seed=seed*16807%2147483647
+      noise[i]=2*seed/2147483647-1
+    }
     this.waves = [
       [0,1,.28,.085,.053,.022,.008,.003],
       [0,1,.32,.11,.025,.01],
       [0,1,.55,.29,.17,.09,.045,.025,.015],
-      [0,1,.28,.13]
+      [0,1,.28,.13],
+      [0,1,.42,.17,.08,.091,.069,.012,.034,.008,.015]
     ].map(spectrum=>ctx.createPeriodicWave(new Float32Array(spectrum.length),new Float32Array(spectrum)))
+  }
+
+  mix({levels,muted}) {
+    const now=this.ctx.currentTime
+    ;[...this.bus,this.master].forEach((node,i)=>{
+      const target=(muted & (1<<i))?0:levels[i]/100
+      node.gain.cancelScheduledValues(now)
+      node.gain.setTargetAtTime(target,now,.005)
+    })
+  }
+
+  percussion(voice,hz,v,start,t) {
+    const ctx=this.ctx, kick=voice===5
+    const duration=[.31,.17,.063,.51][voice-5]
+    const amp=ctx.createGain(), gate=ctx.createGain()
+    const osc=kick?ctx.createOscillator():ctx.createBufferSource()
+    if(kick) {
+      osc.frequency.setValueAtTime(hz*2.8,start)
+      osc.frequency.exponentialRampToValueAtTime(hz,start+.06)
+      osc.connect(amp)
+    } else {
+      osc.buffer=this.noise
+      const filter=ctx.createBiquadFilter()
+      filter.type=voice===6?'bandpass':'highpass'
+      filter.frequency.value=voice===6?2100:voice===8?4900:hz
+      filter.Q.value=voice===8?2.2:.65
+      osc.connect(filter).connect(amp)
+    }
+    const level=[.38,.27,.14,.135][voice-5]*v
+    amp.gain.setValueAtTime(0,start)
+    amp.gain.linearRampToValueAtTime(level,start+.002)
+    amp.gain.exponentialRampToValueAtTime(.00001,start+duration)
+    amp.connect(gate).connect(this.bus[2])
+    const item={t,amp,osc,gate,part:2}
+    this.live.add(item)
+    osc.onended=()=>{this.live.delete(item);osc.disconnect();amp.disconnect();gate.disconnect()}
+    osc.start(start)
+    osc.stop(start+duration+.004)
   }
 
   schedule({t,d,hz,v,voice,part}) {
     const ctx = this.ctx
     if(!Number.isFinite(hz) || t+d<=ctx.currentTime) return
     const start = Math.max(ctx.currentTime,t)
+    if(voice>=5) return this.percussion(voice,hz,v,start,t)
     const end = Math.max(start+.035,t+d)
     const amp = ctx.createGain()
     const osc = ctx.createOscillator()
-    const release = [.11,.075,.085,.025][voice]
-    const peak = [.145,.22,.19,.076][voice]*v
-    const attack = [.009,.014,.005,.0015][voice]
+    const release = [.11,.075,.085,.025,.105][voice]
+    const peak = [.145,.22,.19,.083,.153][voice]*v
+    const attack = [.009,.014,.005,.0015,.003][voice]
     osc.setPeriodicWave(this.waves[voice])
     osc.frequency.setValueAtTime(hz,start)
     amp.gain.setValueAtTime(0,start)
@@ -38,7 +85,7 @@ export class Rack {
     else {
       const body = Math.min(end,start+.12)
       amp.gain.exponentialRampToValueAtTime(peak*.78,body)
-      amp.gain.exponentialRampToValueAtTime(peak*(voice===2?.49:.22),end)
+      amp.gain.exponentialRampToValueAtTime(peak*(voice===2 ? .49 : voice===4 ? .07 : .22),end)
       amp.gain.exponentialRampToValueAtTime(.00001,end+release)
     }
     const gate = ctx.createGain()
@@ -70,7 +117,7 @@ export class Rack {
 }
 
 export function audioHost(notify) {
-  let ctx,rack,gen=0,raf=0
+  let ctx,rack,mix,gen=0,raf=0
   const worker=new Worker('./tick.js')
   worker.onmessage=({data})=>{
     if(data===gen && gen) notify(2,gen,String(ctx.currentTime))
@@ -80,6 +127,7 @@ export function audioHost(notify) {
     if(!ctx || ctx.state==='closed') {
       ctx=new AudioContext({latencyHint:'interactive'})
       rack=new Rack(ctx)
+      if(mix) rack.mix(mix)
       ctx.onstatechange=()=>{
         if(gen && ctx.state!=='running') notify(4,gen,'')
       }
@@ -123,6 +171,7 @@ export function audioHost(notify) {
     switch(op){
       case 'start': start(+args);break
       case 'stop': stop();break
+      case 'mix': mix=JSON.parse(args);rack?.mix(mix);break
       case 'audio': for(const e of JSON.parse(args)) rack.schedule(e);break
       case 'cut': rack?.cancel(+args);break
       case 'note':

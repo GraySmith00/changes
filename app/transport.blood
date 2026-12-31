@@ -43,6 +43,7 @@ pub fn begin(mut s: State, offset: f64, mut c: web.Cmds<Msg>) {
     s.clock.waiting = true
     s.clock.shown = offset
     s.clock.count = if offset<0.0 { std.f64.floor(0.0-offset+0.99999).to_u64() } else { 0 }
+    send_levels(s,mut c)
     c.port("app","start ${s.clock.generation}")
 }
 
@@ -156,6 +157,10 @@ pub fn frame(mut s: State, now: f64, mut c: web.Cmds<Msg>) -> bool {
     if elapsed>0.0 { s.clock.active += elapsed }
     s.clock.previous = now
     s.clock.loops = completed.to_u64()
+    if s.clock.loops>loops && s.setup.band.ramp>0 {
+        tempo(mut s,s.setup.bpm+s.setup.band.ramp,mut c)
+        persist(s,mut c)
+    }
     let relative = offset-std.f64.floor(completed)*size
     let absolute = relative*840.0+s.chart.segments[s.first].start.to_f64()
     s.index = chord_at(s.chart,absolute.to_u64())

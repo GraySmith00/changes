@@ -1,0 +1,45 @@
+namespace changes
+
+test "every groove has legal audible events in simple and compound meter" {
+    let s = initial("")
+    for m in 0..4 {
+        s.setup.meter = m
+        s.chart = parse_chart("| C/E | F | G7 | Cmaj7 |",m)
+        s.setup.band.bass = 2
+        for groove in 0..4 {
+            s.setup.band.groove = groove
+            let scored = accompaniment(s)
+            let clicks = 0u64
+            let drums = 0u64
+            for e in scored {
+                if e.part==3 { clicks+=1 }
+                if e.part==2 { drums+=1 }
+                if e.part==1 && e.pulse==0 { assert e.hz==frequency(28,440) }
+                assert e.pulse<4*PPQ*beats(m)
+                assert e.hz>0.0 && e.hz<=9000.0
+            }
+            assert clicks==4*beats(m)
+            assert (drums>0)==(groove>0)
+        }
+    }
+    s.setup.band.only = true
+    for e in accompaniment(s) { assert e.part==3 }
+}
+
+test "mixer settings survive serialization and a ramp does not double fire" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    band_toggle(mut s,61,mut c)
+    band_field(mut s,62,30,mut c)
+    band_field(mut s,54,3,mut c)
+    let restored = initial(std.json.encode(s.setup))
+    assert restored.setup.band.muted==2
+    assert restored.setup.band.levels[2]==30
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    pump(mut s,15.05,mut c)
+    let _ = frame(mut s,15.048,mut c)
+    assert s.setup.bpm==83
+    let _ = frame(mut s,15.10,mut c)
+    assert s.setup.bpm==83
+}

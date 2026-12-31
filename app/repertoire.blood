@@ -1,0 +1,178 @@
+namespace changes
+
+pub const COLLECTIONS: [str; 6] = ["Foundations","Blues","Jazz","Country & Western swing","Neo-soul & R&B","Modal & fusion"]
+pub const LEVELS: [str; 4] = ["All levels","Easy","Intermediate","Advanced"]
+
+pub struct Preset {
+    pub id: str
+    pub title: str
+    pub collection: u64
+    pub chart: str
+    pub bpm: u64
+    pub difficulty: u64
+    pub minor: bool
+    pub goal: str
+}
+
+pub const PRESETS: [Preset; 36] = [
+    Preset {
+        id: "major251", title: "Major ii–V–I", collection: 0, bpm: 80, difficulty: 1, minor: false,
+        chart: "| Dm7 | G7 | Cmaj7 | Cmaj7 |", goal: "Hold the common F, then resolve it to E."
+    },
+    Preset {
+        id: "onefourfive", title: "I–IV–V", collection: 0, bpm: 78, difficulty: 1, minor: false,
+        chart: "| C | F | G | C |", goal: "Hear the roots before choosing a third."
+    },
+    Preset {
+        id: "popfour", title: "I–V–vi–IV", collection: 0, bpm: 84, difficulty: 1, minor: false,
+        chart: "| C | G | Am | F |", goal: "Trace a single line above four bass notes."
+    },
+    Preset {
+        id: "turn", title: "I–vi–IV–V", collection: 0, bpm: 80, difficulty: 1, minor: false,
+        chart: "| C | Am | F | G |", goal: "Keep shared tones still through the first three chords."
+    },
+    Preset {
+        id: "turn251", title: "I–vi–ii–V", collection: 0, bpm: 82, difficulty: 2, minor: false,
+        chart: "| Cmaj7 | Am7 | Dm7 | G7 |", goal: "Connect adjacent thirds and sevenths."
+    },
+    Preset {
+        id: "minorfall", title: "i–♭VII–♭VI–♭VII", collection: 0, bpm: 70, difficulty: 2, minor: true,
+        chart: "| Cm | Bb | Ab | Bb |", goal: "Follow the descent, then reverse the last step."
+    },
+    Preset {
+        id: "majorvamp", title: "Two-chord major vamp", collection: 0, bpm: 76, difficulty: 1, minor: false,
+        chart: "| C | F | C | F |", goal: "Find one note shared by both triads."
+    },
+    Preset {
+        id: "minorvamp", title: "Two-chord minor vamp", collection: 0, bpm: 72, difficulty: 1, minor: true,
+        chart: "| Cm | Fm | Cm | Fm |", goal: "Play the thirds on one string."
+    },
+    Preset {
+        id: "twelve", title: "12-bar blues", collection: 1, bpm: 88, difficulty: 1, minor: false,
+        chart: "| C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7 |", goal: "Anticipate the move to IV in bar five."
+    },
+    Preset {
+        id: "quick", title: "Quick change", collection: 1, bpm: 90, difficulty: 2, minor: false,
+        chart: "| C7 | F7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7 |", goal: "Use the early IV to test a one-fret guide-tone move."
+    },
+    Preset {
+        id: "minorblues", title: "Minor blues", collection: 1, bpm: 74, difficulty: 2, minor: true,
+        chart: "| Cm7 | Cm7 | Cm7 | Cm7 | Fm7 | Fm7 | Cm7 | Cm7 | Ab7 | G7b9 | Cm7 | G7 |", goal: "Hear the outside dominant before the minor home chord."
+    },
+    Preset {
+        id: "jazzblues", title: "Jazz blues", collection: 1, bpm: 94, difficulty: 3, minor: false,
+        chart: "| C7 | F7 | C7 | Gm7 C7 | F7 | F#dim7 | C7 | Em7 A7 | Dm7 | G7 | C7 A7 | Dm7 G7 |", goal: "Move through the passing diminished chord without shifting position."
+    },
+    Preset {
+        id: "tail", title: "Blues turnaround", collection: 1, bpm: 72, difficulty: 2, minor: false,
+        chart: "| G7 | F7 | C7 A7 | Dm7 G7 |", goal: "Place a third on each half-bar change."
+    },
+    Preset {
+        id: "dom", title: "Static dominant", collection: 1, bpm: 86, difficulty: 1, minor: false,
+        chart: "| C7 | C7 | C7 | C7 |", goal: "Alternate E and B♭ over a steady dominant."
+    },
+    Preset {
+        id: "swing251", title: "Swing ii–V–I", collection: 2, bpm: 96, difficulty: 2, minor: false,
+        chart: "| Dm9 | G13 | Cmaj9 | C6 |", goal: "Resolve the seventh, then listen for the sixth."
+    },
+    Preset {
+        id: "minor251", title: "Minor iiø–V–i", collection: 2, bpm: 72, difficulty: 3, minor: true,
+        chart: "| Dm7b5 | G7b9 | CmMaj7 | Cm6 |", goal: "Resolve the flat ninth and the leading tone into minor."
+    },
+    Preset {
+        id: "chain", title: "iii–vi–ii–V", collection: 2, bpm: 96, difficulty: 2, minor: false,
+        chart: "| Em7 | Am7 | Dm7 | G7 |", goal: "Let common tones link the four seventh chords."
+    },
+    Preset {
+        id: "circle", title: "Circle of fifths", collection: 2, bpm: 80, difficulty: 2, minor: false,
+        chart: "| Cmaj7 | Fmaj7 | Bm7b5 | Em7 | Am7 | Dm7 | G7 | Cmaj7 |", goal: "Trade thirds for sevenths as the roots move by fourth."
+    },
+    Preset {
+        id: "secondary", title: "Secondary dominants", collection: 2, bpm: 84, difficulty: 2, minor: false,
+        chart: "| Cmaj7 | E7 | Am7 | D7 | G7 | Cmaj7 |", goal: "Identify the temporary leading tone in each dominant."
+    },
+    Preset {
+        id: "tritone", title: "Tritone substitution", collection: 2, bpm: 70, difficulty: 3, minor: false,
+        chart: "| Dm7 | Db7 | Cmaj7 | Cmaj7 |", goal: "Follow the bass down while a guide tone holds."
+    },
+    Preset {
+        id: "backdoor", title: "Backdoor resolution", collection: 2, bpm: 76, difficulty: 2, minor: false,
+        chart: "| Fm7 | Bb7 | Cmaj7 | C6 |", goal: "Hear the arrival from a whole step below."
+    },
+    Preset {
+        id: "modulate", title: "Two key centers", collection: 2, bpm: 76, difficulty: 3, minor: false,
+        chart: "| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 | A7 | Dmaj7 | Dmaj7 |", goal: "Repeat the same resolution a whole step higher."
+    },
+    Preset {
+        id: "countrytriads", title: "Changing triads", collection: 3, bpm: 96, difficulty: 1, minor: false,
+        chart: "| C | F | C | G | F | G | C | C |", goal: "Play a three-note answer on each triad."
+    },
+    Preset {
+        id: "countryseven", title: "Dominant sevenths", collection: 3, bpm: 98, difficulty: 2, minor: false,
+        chart: "| C | C7 | F | C | G7 | C |", goal: "Let a lowered seventh announce the move to IV."
+    },
+    Preset {
+        id: "western", title: "Western swing dominants", collection: 3, bpm: 102, difficulty: 3, minor: false,
+        chart: "| C6 | E7 | A7 | D7 | G7 | C6 |", goal: "Outline each secondary dominant with a short pickup."
+    },
+    Preset {
+        id: "movingfive", title: "Moving major pentatonics", collection: 3, bpm: 90, difficulty: 2, minor: false,
+        chart: "| C | F | G | C |", goal: "Shift the major pentatonic root with each chord."
+    },
+    Preset {
+        id: "stops", title: "Double stops", collection: 3, bpm: 76, difficulty: 2, minor: false,
+        chart: "| C | G/B | Am | F | C/E | G | C | C |", goal: "Play the third above a nearby root on an adjacent string."
+    },
+    Preset {
+        id: "silk", title: "Seventh chords", collection: 4, bpm: 72, difficulty: 1, minor: false,
+        chart: "| Cmaj7 | Em7 | Fmaj7 | Dm7 G7 |", goal: "Find one smooth inner voice on the middle strings."
+    },
+    Preset {
+        id: "ninths", title: "Ninths and thirteenths", collection: 4, bpm: 66, difficulty: 3, minor: false,
+        chart: "| Dm9 | G13 | Cmaj9 | A7b13 |", goal: "Sing an extension above each shell voicing."
+    },
+    Preset {
+        id: "approach", title: "Chromatic approaches", collection: 4, bpm: 68, difficulty: 3, minor: false,
+        chart: "| Em7 | Ebm7 | Dm9 | Db9 | Cmaj9 | Cmaj9 |", goal: "Slide down into a neighboring chord tone on each change."
+    },
+    Preset {
+        id: "borrow", title: "Modal interchange", collection: 4, bpm: 70, difficulty: 2, minor: false,
+        chart: "| Cmaj7 | Fmaj7 | Fm6 | Cmaj9 |", goal: "Follow A down to A♭ over the borrowed subdominant."
+    },
+    Preset {
+        id: "dorian", title: "Dorian", collection: 5, bpm: 82, difficulty: 1, minor: true,
+        chart: "| Cm7 | F7 | Cm7 | F7 |", goal: "Listen for the natural sixth of the minor tonic."
+    },
+    Preset {
+        id: "mixolydian", title: "Mixolydian", collection: 5, bpm: 88, difficulty: 2, minor: false,
+        chart: "| C7 | Bb | F | C7 |", goal: "Emphasize the flat seventh against a major third."
+    },
+    Preset {
+        id: "lydian", title: "Lydian", collection: 5, bpm: 78, difficulty: 2, minor: false,
+        chart: "| Cmaj7 | D/C | Cmaj9 | D/C |", goal: "Find the raised fourth above the pedal bass."
+    },
+    Preset {
+        id: "pedal", title: "Static harmony", collection: 5, bpm: 76, difficulty: 1, minor: false,
+        chart: "| Cmaj9 | Cmaj9 | Cmaj9 | Cmaj9 |", goal: "Vary register and rhythm over an unchanging harmony."
+    },
+    Preset {
+        id: "outside", title: "Non-diatonic changes", collection: 5, bpm: 72, difficulty: 3, minor: false,
+        chart: "| Cmaj7 | Ebmaj7 | Bmaj7 | Dmaj7 |", goal: "Look for the closest legal landing as the key shifts."
+    }
+]
+
+pub fn preset_setup(i: u64, key: u64) -> Setup {
+    let p = PRESETS[i]
+    let chart = parse_chart(p.chart,0)
+    shift_chart(mut chart,tonic(0),tonic(key))
+    let a = Setup {
+        preset: p.id.clone(), name: p.title.clone(), text: chart_text(chart),
+        key, minor: p.minor, bpm: p.bpm, line: if i==0 { 1 } else { 3 }
+    }
+    if p.id=="dorian" || p.id=="mixolydian" || p.id=="lydian" || p.id=="movingfive" {
+        a.study.layer = 1
+        a.study.scale = match p.id { "dorian"=>7, "mixolydian"=>10, "lydian"=>9, _=>4 }
+    }
+    if p.id=="countrytriads" { a.study.layer = 4 }
+    a
+}

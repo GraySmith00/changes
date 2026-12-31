@@ -1,0 +1,56 @@
+namespace changes
+
+test "36 charts in all 12 keys round trip without changing beats or bass" {
+    for i in 0..PRESETS.len() {
+        let source = parse_chart(PRESETS[i].chart,0)
+        assert source.error.is_empty()
+        for pc in 0..12 {
+            let a = preset_setup(i,pc)
+            assert valid_setup(a)
+            let chart = parse_chart(a.text,0)
+            assert chart.segments.len()==source.segments.len()
+            for j in 0..chart.segments.len() {
+                let part = chart.segments[j]
+                let before = source.segments[j]
+                assert part.start==before.start
+                assert part.length==before.length
+                assert symbol(transpose(part.chord,tonic(pc),tonic(0)))==symbol(before.chord)
+            }
+            let doc = Document { v: 1, setup: a.clone(),first: 0,last: chart.segments.len()-1 }
+            let result = validated(std.json.encode(doc))
+            assert result==.Some(doc)
+        }
+    }
+}
+
+test "short link and malformed document handling" {
+    let link = "{\"v\":\"1\",\"p\":\"major251\",\"key\":\"C\",\"bpm\":\"80\",\"mode\":\"guides\",\"line\":\"1\"}"
+    let doc = parse_link(link)
+    assert doc.is_some()
+    assert parse_link(link.replace("80","500")).is_none()
+    assert parse_link(link.replace("major251","nope")).is_none()
+    assert parse_link(link.replace("guides","autoplay")).is_none()
+    assert parse_link(link.replace("C","Z")).is_none()
+    assert validated("{}").is_none()
+    assert validated("{").is_none()
+    let good = document(initial(""))
+    let data = std.json.encode(good)
+    assert validated(data.replace("\"v\":1,","")).is_none()
+    assert validated(data.replace("\"v\":1","\"v\":2")).is_none()
+    good.setup.neck.hi = 10000
+    assert validated(std.json.encode(good)).is_none()
+}
+
+test "editor split, adjacent length and undo" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    edit_chart(mut s)
+    let before = s.draft.clone()
+    book_action(mut s,.Split(0),"",mut c)
+    assert s.draft.contains("Dm7:2 Dm7:2")
+    book_action(mut s,.Length(0),"3",mut c)
+    assert s.draft.contains("Dm7:3 Dm7:1")
+    book_action(mut s,.Undo,"",mut c)
+    book_action(mut s,.Undo,"",mut c)
+    assert s.draft==before
+}

@@ -1,6 +1,7 @@
 namespace changes
 
 pub fn persist(s: State, mut c: web.Cmds<Msg>) {
+    if s.book.shared { return }
     c.port("app","save ${std.json.encode(s.setup)}")
 }
 
@@ -37,8 +38,7 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
             rebuild(mut s,mut c)
         },
         6 => {
-            s.draft = value.clone()
-            s.error = parse_chart(value,s.setup.meter).error
+            draft_text(mut s,value)
             return true
         },
         7 => { s.setup.labels = std.num.min(5u64,n); s.hidden = false },
@@ -50,6 +50,8 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
             s.chart = move chart
             refresh(mut s)
         },
+        40 | 41 | 42 | 43 => library_field(mut s,id,value),
+        _ if id>=50 => band_field(mut s,id,n,mut c),
         _ => practice_field(mut s,id,n,value,mut c)
     }
     true
@@ -66,11 +68,13 @@ priv fn toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
         7 => s.setup.neck.left = !s.setup.neck.left,
         8 => s.setup.neck.proportional = !s.setup.neck.proportional,
         9 => { s.setup.guides_only = !s.setup.guides_only; rebuild(mut s,mut c) },
+        _ if id>=50 => band_toggle(mut s,id,mut c),
         _ => practice_toggle(mut s,id,mut c)
     }
 }
 
 priv fn handle_host(mut s: State, kind: u32, id: u32, value: str, mut c: web.Cmds<Msg>) -> bool {
+    if kind>=10 && kind<=13 { read_library(mut s,kind,value,mut c); return true }
     let now = std.num.parse_f64(value) ?? 0.0
     if kind<=4 && id.to_u64()!=s.clock.generation { return false }
     match kind {
@@ -134,11 +138,12 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
             s.picked = .Some(p)
             s.anchor_at = s.index
             if s.setup.line>=3 { rebuild(mut s,mut c) }
+            send_levels(s,mut c)
             c.port("app","note ${frequency(p.midi,s.setup.reference)}")
         },
         .Field(id) => {
             if !handle_field(mut s,id,value,mut c) { return false }
-            if id!=6 { persist(s,mut c) }
+            if id!=6 && (id<40 || id>=50) { persist(s,mut c) }
         },
         .Toggle(id) => { toggle(mut s,id,mut c); persist(s,mut c) },
         .Tempo(delta) => {
@@ -147,26 +152,16 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
             persist(s,mut c)
         },
         .Open(panel) => {
+            let previous = s.panel
             s.panel = panel
             s.error = ""
-            if panel==6 && s.setup.study.level>0 && s.panel!=5 { s.lesson = s.setup.study.level }
-            if panel==1 { s.draft = s.setup.text.clone() }
+            if panel==6 && s.setup.study.level>0 && previous!=5 { s.lesson = s.setup.study.level }
+            if panel==1 { edit_chart(mut s) }
+            if panel==4 { s.loop_from = s.first; s.loop_to = s.last }
+            if panel==10 { s.book.key = s.setup.key }
         },
-        .Apply => {
-            let chart = parse_chart(s.draft,s.setup.meter)
-            if !chart.error.is_empty() { s.error = chart.error; return true }
-            s.first = 0
-            s.last = chart.segments.len()-1
-            s.chart = move chart
-            silence(mut s,.Stopped,mut c)
-            s.setup.text = chart_text(s.chart)
-            s.setup.name = "Custom changes"
-            s.setup.preset = "custom"
-            s.setup.study.level = 0
-            s.panel = 0
-            refresh(mut s)
-            persist(s,mut c)
-        },
+        .Apply => commit_draft(mut s,false,mut c),
+        .Book(action) => book_action(mut s,action,value,mut c),
         .Isolate(n) => {
             s.first = if n==0 { 0 } else { s.index }
             s.last = if n==0 { s.chart.segments.len()-1 } else { std.num.min(s.index+n-1,s.chart.segments.len()-1) }

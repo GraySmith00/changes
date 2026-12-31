@@ -28,35 +28,19 @@ pub fn accompaniment(s: State) -> Vec<Strike> {
     let a = s.setup
     let notes: Vec<Strike> = []
     let start = s.chart.segments[s.first].start
-    let size = beats(a.meter)
     let total = end_of(s.chart.segments[s.last])-start
-    let offset: u64 = 0
-    while offset<total {
-        if a.click {
-            let down = (start+offset)%(size*PPQ)==0
-            attack(mut notes,offset,48,if down { 1600.0 } else { 1120.0 },if down { 0.76 } else { 0.52 },3,3)
-        }
-        offset += PPQ
-    }
+    rhythm(mut notes,a,start,total)
+    if a.band.only { return notes }
+    let prior: Vec<u64> = []
     for i in s.first..=s.last {
         let part = s.chart.segments[i]
         let ch = part.chord
         let pulse = part.start-start
-        for t in ch.tones {
-            if t.degree==11 && contains_degree(ch,13) { continue }
-            if t.degree==5 && ch.tones.len()>=5 { continue }
-            let midi = if t.degree==1 { 48+t.pitch.pc } else { 53+(t.pitch.pc+7)%12 }
-            let level = if t.degree==5 { 0.52 } else { 0.71 }
-            attack(mut notes,pulse,part.length*94/100,frequency(midi,a.reference),level,0,0)
-        }
-        let bass = ch.bass ?? ch.root
-        let low = 28+(bass.pc+8)%12
-        let beat: u64 = 0
-        while beat<part.length {
-            let length = std.num.min(2*PPQ,part.length-beat)
-            attack(mut notes,pulse+beat,length*87/100,frequency(low,a.reference),if beat==0 { 0.88 } else { 0.65 },1,1)
-            beat += 2*PPQ
-        }
+        let chord = voicing(ch,prior)
+        harmony_part(mut notes,a,chord,pulse,part.length)
+        prior = move chord
+        let next = if i==s.last { s.first } else { i+1 }
+        bass_part(mut notes,a,ch,s.chart.segments[next].chord,pulse,part.length)
         if a.demo && !s.path.is_empty() {
             demonstrate(s,i,start,mut notes)
         }

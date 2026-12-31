@@ -1,0 +1,331 @@
+namespace changes
+
+@derive(std.Json,Eq,Show)
+pub struct Document {
+    pub v: u64
+    pub setup: Setup
+    pub first: u64
+    pub last: u64
+}
+
+pub fn document(s: State) -> Document {
+    Document { v: 1, setup: s.setup.clone(), first: s.first, last: s.last }
+}
+
+pub fn validated(raw: str) -> Option<Document> {
+    if raw.len()>32768 { return .None }
+    let d = std.json.decode<Document>(raw) ?? return .None
+    if d.v!=1 || !valid_setup(d.setup) || d.first>d.last || d.last>=parse_chart(d.setup.text,d.setup.meter).segments.len() ||
+        d.setup.name.trim().is_empty() { return .None }
+    .Some(move d)
+}
+
+pub fn replace_chart(mut s: State, move a: Setup, first: u64, last: u64, mut c: web.Cmds<Msg>) {
+    let chart = parse_chart(a.text,a.meter)
+    if !chart.error.is_empty() { s.notice = chart.error; return }
+    s.full_tempo = 0
+    s.setup = move a
+    s.chart = move chart
+    s.first = first
+    s.last = std.num.min(last,s.chart.segments.len()-1)
+    silence(mut s,.Stopped,mut c)
+    s.panel = 0
+    s.picked = .None
+    s.hidden = false
+    s.reveal = false
+    s.alternate = false
+    s.rating = 0
+    s.error = ""
+    refresh(mut s)
+    persist(s,mut c)
+}
+
+@derive(Copy,Eq,Show)
+pub enum BookAction {
+    Preset(u64)
+    Use
+    New
+    Save
+    Duplicate
+    Load(u64)
+    Delete(u64)
+    Recover
+    Export
+    Import
+    Share
+    Personal
+    Undo
+    Split(u64)
+    Swap(u64,u64)
+    Length(u64)
+    Remove(u64)
+    Add
+}
+
+pub struct Library {
+    pub saved: Vec<Document> = []
+    pub deleted: Option<Document> = .None
+    pub filter: u64 = 0
+    pub level: u64 = 0
+    pub preview: u64 = 0
+    pub key: u64 = 0
+    pub title: str = ""
+    pub previous: Vec<str> = []
+    pub shared: bool = false
+    pub share_url: str = ""
+    pub editing: u64 = 1000
+    pub opened: u64 = 1000
+}
+
+pub fn edit_chart(mut s: State) {
+    s.panel = 1
+    s.book.title = if s.setup.preset=="custom" { s.setup.name.clone() } else { "Custom changes" }
+    s.book.previous.clear()
+    s.book.editing = s.book.opened
+    s.draft = s.setup.text.clone()
+    s.error = ""
+}
+
+pub fn draft_text(mut s: State, raw: str) {
+    if raw!=s.draft {
+        if s.book.previous.len()>=32 { s.book.previous = s.book.previous.slice(1,32) }
+        s.book.previous.push(s.draft.clone())
+    }
+    s.draft = raw.clone()
+    s.error = parse_chart(raw,s.setup.meter).error
+}
+
+pub fn commit_draft(mut s: State, save: bool, mut c: web.Cmds<Msg>) {
+    let chart = parse_chart(s.draft,s.setup.meter)
+    if !chart.error.is_empty() { s.error = chart.error; return }
+    let title = s.book.title.trim()
+    if !save && title.is_empty() { title = "Custom changes" }
+    if title.is_empty() || title.len()>120 { s.error = "Give this chart a name up to 120 bytes long."; return }
+    let a = s.setup.clone()
+    a.name = move title
+    a.preset = "custom"
+    a.text = chart_text(chart)
+    a.study.level = 0
+    if save {
+        let id = s.book.editing
+        if id>=s.book.saved.len() && s.book.saved.len()>=64 {
+            s.error = "Library full. Export and remove a chart before saving."
+            return
+        }
+        let entry = Document { v: 1, setup: a.clone(),first: 0,last: chart.segments.len()-1 }
+        if id<s.book.saved.len() { s.book.saved[id] = move entry; s.book.opened = id }
+        else { s.book.opened = s.book.saved.len(); s.book.saved.push(move entry) }
+        save_book(s,mut c)
+    } else { s.book.opened = 1000 }
+    replace_chart(mut s,move a,0,chart.segments.len()-1,mut c)
+}
+
+priv fn save_book(s: State, mut c: web.Cmds<Msg>) {
+    c.port("app","book ${std.json.encode(s.book.saved)}")
+}
+
+pub fn library_field(mut s: State, id: u64, value: str) {
+    let n = std.num.parse_u64(value) ?? 0u64
+    match id {
+        40 => s.book.filter = std.num.min(n,7u64),
+        41 => s.book.level = std.num.min(n,3u64),
+        42 => s.book.key = std.num.min(n,11u64),
+        43 => { s.book.title = value.clone(); s.error = "" },
+        _ => ()
+    }
+}
+
+priv fn edit_parts(mut s: State, action: BookAction, raw: str) {
+    let chart = parse_chart(s.draft,s.setup.meter)
+    if !chart.error.is_empty() { s.error = chart.error; return }
+    let parts = chart.segments.clone()
+    match action {
+        .Swap(i,j) => {
+            if i>=parts.len() || j>=parts.len() { return }
+            let ch = parts[i].chord.clone()
+            parts[i].chord = parts[j].chord.clone()
+            parts[j].chord = move ch
+        },
+        .Split(i) => {
+            if i>=parts.len() { return }
+            if parts[i].length<PPQ/4 || parts[i].length%2!=0 { s.error = "This duration cannot split evenly. Use quick entry."; return }
+            let entry = parts[i].clone()
+            entry.length = entry.length/2
+            parts[i].length = entry.length
+            let result = parts.slice(0,i+1)
+            result.push(move entry)
+            for j in i+1..parts.len() { result.push(parts[j].clone()) }
+            parts = move result
+        },
+        .Remove(i) => {
+            if i>=parts.len() || parts.len()==1 { return }
+            let length = parts[i].length
+            if i>0 && parts[i-1].bar==parts[i].bar { parts[i-1].length+=length }
+            else if i+1<parts.len() && parts[i+1].bar==parts[i].bar { parts[i+1].length+=length }
+            let _ = parts.remove(i) ?? return
+        },
+        .Length(i) => {
+            if i>=parts.len() { return }
+            let units = std.num.parse_u64(raw) ?? 0u64
+            if units==0 || units>4 { return }
+            let j = if i+1<parts.len() && parts[i+1].bar==parts[i].bar { i+1 }
+                else if i>0 && parts[i-1].bar==parts[i].bar { i-1 }
+                else { s.error = "Split the bar first, or enter both durations in the chart."; return }
+            let combined = parts[i].length+parts[j].length
+            if units*PPQ>=combined { s.error = "Leave room for the neighboring chord."; return }
+            parts[i].length = units*PPQ
+            parts[j].length = combined-units*PPQ
+        },
+        .Add => {
+            let copy = parts[parts.len()-1].clone()
+            copy.bar+=1
+            copy.length = PPQ*beats(chart.meter)
+            parts.push(move copy)
+        },
+        _ => return
+    }
+    chart.segments = move parts
+    draft_text(mut s,chart_text(chart))
+}
+
+pub fn book_action(mut s: State, action: BookAction, raw: str, mut c: web.Cmds<Msg>) {
+    match action {
+        .New => {
+            edit_chart(mut s)
+            s.book.editing = 1000
+            s.book.title = ""
+            s.draft = ""
+        },
+        .Preset(i) => { s.book.preview = i; s.panel = 11 },
+        .Use => {
+            let setup = preset_setup(s.book.preview,s.book.key)
+            setup.neck = s.setup.neck.clone()
+            setup.reference = s.setup.reference
+            setup.band.levels = s.setup.band.levels.clone()
+            setup.band.muted = s.setup.band.muted
+            s.book.opened = 1000
+            replace_chart(mut s,move setup,0,128,mut c)
+        },
+        .Save => commit_draft(mut s,true,mut c),
+        .Duplicate => {
+            s.book.editing = 1000
+            s.book.title = "${s.book.title} copy"
+            commit_draft(mut s,true,mut c)
+        },
+        .Load(i) => {
+            if i<s.book.saved.len() {
+                let d = s.book.saved[i].clone()
+                s.book.opened = i
+                replace_chart(mut s,d.setup,d.first,d.last,mut c)
+            }
+        },
+        .Delete(i) => {
+            if i>=s.book.saved.len() { return }
+            let entry = s.book.saved[i].clone()
+            s.book.deleted = .Some(move entry)
+            let _ = s.book.saved.remove(i) ?? return
+            s.book.opened = 1000
+            save_book(s,mut c)
+        },
+        .Recover => {
+            if s.book.deleted is .Some(d) && s.book.saved.len()<64 {
+                s.book.saved.push(d.clone())
+                s.book.deleted = .None
+                save_book(s,mut c)
+            }
+        },
+        .Export => c.port("app","download ${std.json.encode(document(s))}"),
+        .Import => c.port("app","import"),
+        .Share => {
+            s.panel = 12
+            s.book.share_url = ""
+            let mode = match s.setup.line { 3 => "nearest",4 => "resolution",_ => "guides" }
+            let key = ascii_note(spelled(tonic(s.setup.key)))
+            let data = std.json.encode(document(s))
+            c.port("app","link $key $mode ${METERS[s.setup.meter]} $data")
+        },
+        .Personal => c.port("app","personal"),
+        .Undo => {
+            if s.book.previous.is_empty() { return }
+            s.draft = s.book.previous.pop() ?? ""
+            s.error = parse_chart(s.draft,s.setup.meter).error
+        },
+        .Split(_) | .Swap(_,_) | .Length(_) | .Remove(_) | .Add => edit_parts(mut s,action,raw)
+    }
+}
+
+pub fn read_library(mut s: State, kind: u32, value: str, mut c: web.Cmds<Msg>) {
+    if kind==10 {
+        if value.len()>2097152 { s.notice = "Saved library exceeds 2 MB."; return }
+        let entries = std.json.decode<Vec<Document>>(value) ?? { s.notice = "Saved charts could not be read."; return }
+        if entries.len()>64 { s.notice = "Saved library exceeds 64 charts."; return }
+        for d in entries {
+            if validated(std.json.encode(d)).is_none() { s.notice = "One of your saved charts is invalid."; return }
+        }
+        s.book.saved = move entries
+    } else if kind==11 {
+        s.book.share_url = value.clone()
+    } else {
+        if kind==13 { s.book.shared = true }
+        let parsed = if kind==13 { parse_link(value) } else { validated(value) }
+        let .Some(d) = parsed else {
+            s.notice = "Unsupported or invalid exercise. Use a version 1 chart."
+            return
+        }
+        s.book.opened = 1000
+        replace_chart(mut s,d.setup,d.first,d.last,mut c)
+        if kind==13 { s.notice = "Shared exercise · your personal setup is unchanged." }
+    }
+}
+
+@derive(std.Json)
+pub struct Link {
+    pub v: str
+    pub p: str
+    pub key: str = "C"
+    pub bpm: str = ""
+    pub mode: str = "guides"
+    pub line: str = "1"
+    pub meter: str = ""
+    pub capo: str = ""
+    pub d: str = ""
+}
+
+pub fn parse_link(raw: str) -> Option<Document> {
+    if raw.len()>8192 { return .None }
+    let link = std.json.decode<Link>(raw) ?? return .None
+    if link.v!="1" { return .None }
+    let key = parse_pitch(link.key) ?? return .None
+    let bpm = if link.bpm.is_empty() { 80u64 } else { std.num.parse_u64(link.bpm) ?? 0u64 }
+    let line = std.num.parse_u64(link.line) ?? 0u64
+    if bpm<30 || bpm>300 || line<1 || line>4 { return .None }
+    if link.mode!="guides" && link.mode!="nearest" && link.mode!="resolution" { return .None }
+    if !link.d.is_empty() {
+        let .Some(d) = validated(link.d) else { return .None }
+        let a = d.setup
+        if link.mode!=match line { 3=>"nearest",4=>"resolution",_=>"guides" } { return .None }
+        if a.key!=key.pc || a.bpm!=bpm || a.line!=line || a.preset!=link.p || METERS[a.meter]!=link.meter ||
+            "${a.neck.capo}"!=link.capo { return .None }
+        return .Some(move d)
+    }
+    for i in 0..PRESETS.len() {
+        if PRESETS[i].id!=link.p { continue }
+        let a = preset_setup(i,key.pc)
+        if !link.bpm.is_empty() { a.bpm = bpm }
+        a.line = if link.mode=="nearest" { 3 } else if link.mode=="resolution" { 4 } else { line }
+        if !link.meter.is_empty() {
+            let valid = false
+            for j in 0..METERS.len() { if link.meter==METERS[j] { a.meter = j; valid = true } }
+            if !valid { return .None }
+        }
+        if !link.capo.is_empty() {
+            a.neck.capo = std.num.parse_u64(link.capo) ?? 255u64
+            if a.neck.capo>12 { return .None }
+            a.neck.hi = a.neck.frets-a.neck.capo
+        }
+        if !valid_setup(a) { return .None }
+        let last = parse_chart(a.text,a.meter).segments.len()-1
+        return .Some(Document { v: 1, setup: move a, first: 0, last })
+    }
+    .None
+}
