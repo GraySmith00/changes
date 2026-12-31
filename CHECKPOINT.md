@@ -6,3 +6,9 @@
 - Changed app/host.blood, probe, public/index.html, scripts, manifests, tests and dist. Evidence in evidence/M0, evidence/builds.jsonl, evidence/usage.jsonl, evidence/source.jsonl. Blood-web successfully rendered the studio probe, no fallback.
 - Open environment issue with bundled Chromium headless shell wait for stability. Installed Google Chrome passed. Device output and physical iPad untested. No actual microphone.
 - Next implement M1 pitch, chord, guitar and timeline modules with native Blood tests. Read PRD, git status and last checkpoint after a restart. Record each phase via evidence/phase, scripts/b and scripts/snapshot.py. Keep the static build running.
+
+## M1 passed
+
+- `scripts/b test --engine native app/` passed six suites and `scripts/b check --all-errors` passed. See evidence/M1/native.txt and app/theory_tests.blood.
+- Added app/theory, guitar, harmony and chart modules. The static page is still the M0 probe, intentionally independent of these modules for this checkpoint. No open M1 failures.
+- Next replace probe with studio and capture M2 using default, transposition, 5–9, seek, edited bars, screenshots and audio. Freeze before making guide-only recommendations configurable.

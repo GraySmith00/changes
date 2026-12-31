@@ -3,3 +3,12 @@
 {"utc": "2026-12-31T00:52:44+00:00", "phase": "M0", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 0.024, "exit": 0, "wasm": [135087, 63811], "total": [177433, 79325]}
 {"utc": "2026-12-31T00:54:22+00:00", "phase": "M0", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 0.099, "exit": 0, "wasm": [135087, 63811], "total": [177464, 79347]}
 {"utc": "2026-12-31T00:54:28+00:00", "phase": "M0", "args": ["lint"], "seconds": 1.033, "exit": 0}
+{"utc": "2026-12-31T00:55:46+00:00", "phase": "M1", "args": ["check", "--all-errors"], "seconds": 0.497, "exit": 0}
+{"utc": "2026-12-31T00:56:31+00:00", "phase": "M1", "args": ["check", "--all-errors"], "seconds": 0.347, "exit": 1, "diagnostic": "[access] rejected view_escapes: borrowed view (borrowed at expr 22) (changes:changes.parse_chord) at app/harmony.blood:54:17 (expr 21)\n  --> app/harmony.blood:54:17\n   |\n54 |     let parts = token[n..token.len()].split(\"/\")\n at app/harmony.blood:54:17 (expr 22): borrows `token` here\n  --> app/harmony.blood:54:17\n   |\n5"}
+{"utc": "2026-12-31T00:56:37+00:00", "phase": "M1", "args": ["check", "--all-errors"], "seconds": 0.138, "exit": 1, "diagnostic": "[access] rejected view_escapes: borrowed view (borrowed at expr 21) (changes:changes.parse_chord) at app/harmony.blood:55:17 (expr 27)\n  --> app/harmony.blood:55:17\n   |\n55 |     let parts = suffix.split(\"/\")\n at app/harmony.blood:54:23 (expr 21): `suffix` borrows `token` here\n  --> app/harmony.blood:54:23\n   |\n54 |   "}
+{"utc": "2026-12-31T00:56:42+00:00", "phase": "M1", "args": ["check", "--all-errors"], "seconds": 0.172, "exit": 0}
+{"utc": "2026-12-31T00:57:06+00:00", "phase": "M1", "args": ["check", "--all-errors"], "seconds": 0.518, "exit": 0}
+{"utc": "2026-12-31T00:57:37+00:00", "phase": "M1", "args": ["check", "--all-errors"], "seconds": 0.414, "exit": 0}
+{"utc": "2026-12-31T00:58:16+00:00", "phase": "M1", "args": ["test", "--engine", "native", "app/"], "seconds": 4.455, "exit": 0}
+{"utc": "2026-12-31T00:58:28+00:00", "phase": "M1", "args": ["check", "--all-errors"], "seconds": 0.39, "exit": 0}
+{"utc": "2026-12-31T00:58:28+00:00", "phase": "M1", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 0.193, "exit": 0, "wasm": [135087, 63811], "total": [177464, 79347]}

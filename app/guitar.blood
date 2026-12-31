@@ -1,0 +1,86 @@
+namespace changes
+
+// Open pitches in player-facing (low to high) order. String numbers always
+// run in the opposite direction, independently of display handedness.
+pub const TUNING_NAMES: [str; 8] = ["Standard", "Drop D", "Half step down", "Whole step down", "DADGAD", "Open G", "Open D", "Custom"]
+pub const TUNINGS: [[u64; 6]; 7] = [
+    [40,45,50,55,59,64],[38,45,50,55,59,64],[39,44,49,54,58,63],
+    [38,43,48,53,57,62],[38,45,50,55,57,62],[38,43,50,55,59,62],[38,45,50,54,57,62]
+]
+pub const FRETS: [u64; 7] = [12,15,17,19,21,22,24]
+
+@derive(std.Json, Eq, Show)
+pub struct Neck {
+    pub tuning: u64 = 0
+    pub custom: str = "40 45 50 55 59 64"
+    pub capo: u64 = 0
+    pub frets: u64 = 22
+    pub lo: u64 = 0
+    pub hi: u64 = 22
+    pub strings: u64 = 63
+    pub left: bool = false
+    pub proportional: bool = false
+    pub caged: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Position {
+    pub string: u64
+    pub fret: u64
+    pub midi: u64
+}
+
+pub fn tuning_of(value: str) -> Option<[u64; 6]> {
+    let parts = value.trim().split(" ")
+    if parts.len()!=6 { return .None }
+    let arr = [0u64; 6]
+    for i in 0..6 {
+        let pitch = std.num.parse_u64(parts[i]) ?? 128u64
+        if pitch>103 || pitch<20 { return .None }
+        arr[i] = pitch
+    }
+    .Some(arr)
+}
+
+pub fn tuning(n: Neck) -> [u64; 6] {
+    if n.tuning<7 { return TUNINGS[n.tuning] }
+    tuning_of(n.custom) ?? TUNINGS[0]
+}
+
+pub fn valid_neck(n: Neck) -> bool {
+    let supported = false
+    for count in FRETS { if count==n.frets { supported = true } }
+    supported && n.capo<=12 && n.capo<n.frets && n.lo<=n.hi && n.hi<=n.frets-n.capo &&
+        n.tuning<=7 && n.strings<=63 && n.caged<=5 && n.custom.len()<=32 && tuning_of(n.custom).is_some()
+}
+
+pub fn position(open_notes: [u64; 6], capo: u64, string: u64, fret: u64) -> Position {
+    Position { string, fret, midi: open_notes[6-string]+capo+fret }
+}
+
+pub fn on_string(mask: u64, string: u64) -> bool { (mask & (1u64 << (string-1).to_u8()))!=0 }
+
+pub fn positions(n: Neck, note: u64, exact: bool) -> Vec<Position> {
+    let result: Vec<Position> = []
+    let open_notes = tuning(n)
+    for s in 1..=6 {
+        if !on_string(n.strings,s) { continue }
+        for f in n.lo..=n.hi {
+            let pos = position(open_notes,n.capo,s,f)
+            if (exact && pos.midi==note) || (!exact && pos.midi%12==note%12) { result.push(pos) }
+        }
+    }
+    result
+}
+
+pub fn frequency_text(midi: u64, reference: u64) -> str {
+    let x = std.f64.round(frequency(midi,reference)*10.0).to_u64()
+    "${x/10}.${x%10} Hz"
+}
+
+pub fn scientific(p: Pitch, midi: u64) -> str {
+    let oct = octave(midi)
+    if p.letter==6 && p.pc<2 { oct -= 1 }
+    if p.letter==0 && p.pc>9 { oct += 1 }
+    "${spelled(p)}$oct"
+}

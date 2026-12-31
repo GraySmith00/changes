@@ -1,0 +1,150 @@
+namespace changes
+
+// Pitch spelling is independent of pitch class. C-flat and B share a pitch
+// class, but the same third above each has a different letter.
+@derive(Copy, Eq, Show)
+pub struct Pitch {
+    pub pc: u64
+    pub letter: u64
+}
+
+@derive(Copy, Eq, Show)
+pub struct Tone {
+    pub degree: u64
+    pub semitones: u64
+    pub pitch: Pitch
+}
+
+pub const LETTERS: [str; 7] = ["C","D","E","F","G","A","B"]
+pub const NATURALS: [u64; 7] = [0,2,4,5,7,9,11]
+priv const TONICS: [u64; 12] = [0,1,1,2,2,3,3,4,5,5,6,6]
+
+pub fn tonic(pc: u64) -> Pitch { Pitch { pc: pc%12, letter: TONICS[pc%12] } }
+
+pub fn distance(a: u64, b: u64) -> u64 {
+    if a >= b { a-b } else { b-a }
+}
+
+pub fn frequency(midi: u64, reference: u64) -> f64 {
+    reference.to_f64() * std.f64.exp2((midi.to_f64()-69.0)/12.0)
+}
+
+pub fn octave(midi: u64) -> i64 { (midi/12).to_i64()-1 }
+
+priv fn accidental(pc: u64, natural: u64) -> str {
+    let diff = (pc + 12 - natural)%12
+    match diff {
+        0 => "",
+        1 => "♯",
+        2 => "𝄪",
+        10 => "𝄫",
+        11 => "♭",
+        _ => {
+            let text = ""
+            for _i in 0..std.num.min(diff,12-diff) {
+                text.push(if diff>6 { "♭" } else { "♯" })
+            }
+            text
+        }
+    }
+}
+
+pub fn spelled(p: Pitch) -> str {
+    "${LETTERS[p.letter]}${accidental(p.pc,NATURALS[p.letter])}"
+}
+
+pub fn ascii_note(s: str) -> str {
+    s.replace("♭","b").replace("♯","#").replace("𝄫","bb").replace("𝄪","##")
+}
+
+pub fn from_tonic(p: Pitch, source: Pitch, dest: Pitch) -> Pitch {
+    Pitch { pc: (p.pc+12+dest.pc-source.pc)%12, letter: (p.letter+7+dest.letter-source.letter)%7 }
+}
+
+pub fn prefix(raw: str) -> Option<(Pitch, u64)> {
+    if raw.is_empty() { return .None }
+    let first = raw.byte(0)
+    let letter: u64 = match first {
+        'A' | 'a' => 5, 'B' | 'b' => 6, 'C' | 'c' => 0, 'D' | 'd' => 1,
+        'E' | 'e' => 2, 'F' | 'f' => 3, 'G' | 'g' => 4,
+        _ => return .None
+    }
+    let end: u64 = 1
+    let pc = NATURALS[letter]
+    if raw.len()>1 && (raw.byte(1)=='b' || raw.byte(1)=='#') {
+        while end<raw.len() && end<3 && raw.byte(end)==raw.byte(1) {
+            pc = (pc + if raw.byte(1)=='b' { 11u64 } else { 1 })%12
+            end += 1
+        }
+    }
+    .Some((Pitch { pc, letter }, end))
+}
+
+pub fn parse_pitch(text: str) -> Option<Pitch> {
+    let raw = ascii_note(text)
+    let .Some((p,n)) = prefix(raw) else { return .None }
+    if n==raw.len() { .Some(p) } else { .None }
+}
+
+pub fn degree_name(t: Tone) -> str {
+    "${accidental(t.semitones%12,NATURALS[(t.degree-1)%7])}${t.degree}"
+}
+
+pub fn formula(base: Pitch, recipe: str) -> Vec<Tone> {
+    let result: Vec<Tone> = []
+    for step in recipe.split(" ") {
+        let start: u64 = if step.starts_with("bb") { 2 } else if step.starts_with("b") || step.starts_with("#") { 1 } else { 0 }
+        let degree = std.num.parse_u64(step[start..step.len()]) ?? 1u64
+        let shift = if step.starts_with("#") { 13u64 } else { 12-start }
+        let delta = (NATURALS[(degree-1)%7] + shift)%12 + (degree-1)/7*12
+        let pitch = Pitch { pc: (base.pc+delta)%12, letter: (base.letter+degree-1)%7 }
+        result.push(Tone { degree, semitones: delta, pitch })
+    }
+    result
+}
+
+pub fn tone_at(tones: [Tone], pc: u64) -> Option<Tone> {
+    for t in tones { if t.pitch.pc == pc%12 { return .Some(t) } }
+    .None
+}
+
+pub fn tone_names(tones: [Tone]) -> str {
+    let names: Vec<str> = []
+    for t in tones { names.push(spelled(t.pitch)) }
+    std.text.join(names," ")
+}
+
+pub fn interval_name(t: Tone) -> str {
+    match degree_name(t) {
+        "1" => "root", "♭3" => "minor third", "3" => "major third",
+        "5" => "perfect fifth", "♭5" => "diminished fifth", "♯5" => "augmented fifth",
+        "♭7" => "minor seventh", "7" => "major seventh", "𝄫7" => "diminished seventh",
+        "9" => "major ninth", "11" => "perfect eleventh", "13" => "major thirteenth",
+        "6" => "major sixth", "2" => "major second", "4" => "perfect fourth",
+        _ => degree_name(t)
+    }
+}
+
+pub const SCALES: [str; 16] = [
+    "Major · Ionian", "Natural minor · Aeolian", "Harmonic minor", "Melodic minor · jazz",
+    "Major pentatonic", "Minor pentatonic", "Blues", "Dorian", "Phrygian", "Lydian",
+    "Mixolydian", "Locrian", "Altered", "Whole tone", "Diminished · H–W", "Diminished · W–H"
+]
+priv const SCALE_STEPS: [str; 16] = [
+    "1 2 3 4 5 6 7", "1 2 b3 4 5 b6 b7", "1 2 b3 4 5 b6 7", "1 2 b3 4 5 6 7",
+    "1 2 3 5 6", "1 b3 4 5 b7", "1 b3 4 b5 5 b7", "1 2 b3 4 5 6 b7",
+    "1 b2 b3 4 5 b6 b7", "1 2 3 #4 5 6 7", "1 2 3 4 5 6 b7", "1 b2 b3 4 b5 b6 b7",
+    "1 b2 #2 3 b5 b6 b7", "1 2 3 #4 #5 b7", "1 b2 #2 3 #4 5 6 b7", "1 2 b3 4 b5 b6 6 7"
+]
+
+pub fn scale(base: Pitch, id: u64) -> Vec<Tone> {
+    formula(base, SCALE_STEPS[id%SCALES.len()])
+}
+
+pub fn key_spelling(pc: u64, key: Pitch, tones: [Tone]) -> Pitch {
+    if tone_at(tones,pc) is .Some(t) { return t.pitch }
+    let sharp: [u64; 12] = [0,0,1,1,2,3,3,4,4,5,5,6]
+    let flat: [u64; 12] = [0,1,1,2,2,3,4,4,5,5,6,6]
+    let prefer_flat = key.pc==5 || (key.pc+12-NATURALS[key.letter])%12==11
+    Pitch { pc: pc%12, letter: if prefer_flat { flat[pc%12] } else { sharp[pc%12] } }
+}

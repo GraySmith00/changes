@@ -1,0 +1,123 @@
+namespace changes
+
+// 840 pulses per metronome beat. Exact for 1–8 equal events per bar,
+// including triplets, septuplets and the three eighths of a dotted quarter.
+pub const PPQ: u64 = 840
+pub const METERS: [str; 4] = ["4/4","3/4","6/8","12/8"]
+pub const STANDARD_CHART: str = "| Dm7 | G7 | Cmaj7 | Cmaj7 |"
+
+pub fn beats(meter: u64) -> u64 {
+    let counts = [4u64,3,2,4]
+    counts[meter%4]
+}
+
+pub fn subdivisions(meter: u64) -> u64 { if meter>=2 { 3 } else { 2 } }
+
+@derive(Copy, Eq, Show)
+pub struct Duration { pub numerator: u64, pub denominator: u64 }
+
+pub struct Segment {
+    pub chord: Chord
+    pub bar: u64
+    pub start: u64
+    pub length: u64
+}
+
+pub struct Chart {
+    pub segments: Vec<Segment> = []
+    pub meter: u64 = 0
+    pub bars: u64 = 0
+    pub error: str = ""
+}
+
+pub fn end_of(part: Segment) -> u64 { part.start + part.length }
+
+priv fn parse_duration(token: str) -> Option<Duration> {
+    let fields = token.split("/")
+    if fields.is_empty() || fields.len()>2 { return .None }
+    let num = std.num.parse_u64(fields[0]) ?? 0u64
+    let den = if fields.len()==2 { std.num.parse_u64(fields[1]) ?? 0u64 } else { 1u64 }
+    if den==0 || den>PPQ || num==0 || num>4*PPQ { return .None }
+    if num*PPQ%den!=0 || num*8<den { return .None }
+    .Some(Duration { numerator: num, denominator: den })
+}
+
+pub fn duration_text(length: u64) -> str {
+    if length%PPQ==0 { return "${length/PPQ}" }
+    let a = length
+    let b = PPQ
+    while b!=0 { let rem = a%b; a = b; b = rem }
+    "${length/a}/${PPQ/a}"
+}
+
+priv fn append_bar(mut chart: Chart, text: str) -> str {
+    let tokens: Vec<str> = []
+    for piece in text.split(" ") { if !piece.is_empty() { tokens.push(piece.clone()) } }
+    let bar = chart.bars
+    let size = beats(chart.meter)*PPQ
+    if tokens.is_empty() { return "Bar ${bar+1} is empty. Add a chord." }
+    if tokens.len()>8 { return "Bar ${bar+1} has more than eight chords." }
+    let total: u64 = 0
+    let explicit = tokens[0].contains(":")
+    for token in tokens {
+        let fields = token.split(":")
+        if fields.len()>2 || (fields.len()==2)!=explicit {
+            return "Check “$token”. Mark every duration in this bar or none, for example Dm7:2 G7:2."
+        }
+        let .Some(ch) = parse_chord(fields[0]) else {
+            return "Unknown chord “$token”. Use A–G, optional ♯ or ♭, then a quality such as m7, 7 or maj7 and an optional slash bass."
+        }
+        let length = size/tokens.len()
+        if explicit {
+            let .Some(d) = parse_duration(fields[1]) else {
+                return "Check “$token”. Use a length in beats such as :2 or :3/2."
+            }
+            length = d.numerator*PPQ/d.denominator
+        }
+        chart.segments.push(Segment { chord: move ch, bar, start: bar*size+total, length })
+        total += length
+    }
+    if total!=size { return "Bar ${bar+1} totals ${duration_text(total)} beats. It needs ${beats(chart.meter)}." }
+    chart.bars += 1
+    ""
+}
+
+pub fn parse_chart(text: str, meter: u64) -> Chart {
+    if text.len()>4096 { return Chart { error: "Chart is too long. Keep it under 4 KB." } }
+    if meter>3 { return Chart { error: "Choose 4/4, 3/4, 6/8 or 12/8." } }
+    let parts = text.replace("\n"," ").replace("\t"," ").replace("\r"," ").trim().split("|")
+    let chart = Chart { meter }
+    for i in 0..parts.len() {
+        let bar = parts[i].trim()
+        if bar.is_empty() && (i==0 || i+1==parts.len()) { continue }
+        let error = append_bar(mut chart,bar)
+        if !error.is_empty() { return Chart { error: move error } }
+        if chart.bars>64 || chart.segments.len()>128 { return Chart { error: "Use at most 64 bars and 128 changes." } }
+    }
+    if chart.bars==0 { return Chart { error: "Enter a chord, for example Dm7." } }
+    chart
+}
+
+pub fn chart_text(chart: Chart) -> str {
+    let result = "|"
+    for i in 0..chart.segments.len() {
+        let part = chart.segments[i]
+        result.push(" ${symbol(part.chord)}")
+        let last = i+1==chart.segments.len() || chart.segments[i+1].bar!=part.bar
+        let split = !last || (i>0 && chart.segments[i-1].bar==part.bar)
+        if split { result.push(":${duration_text(part.length)}") }
+        if last { result.push(" |") }
+    }
+    result
+}
+
+pub fn shift_chart(mut chart: Chart, source: Pitch, dest: Pitch) {
+    for part in mut chart.segments {
+        part.chord = transpose(part.chord,source,dest)
+    }
+}
+
+pub fn chord_at(chart: Chart, pulse: u64) -> u64 {
+    for i in 0..chart.segments.len() { if pulse<end_of(chart.segments[i]) { return i } }
+    0
+}

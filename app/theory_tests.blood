@@ -1,0 +1,118 @@
+namespace changes
+
+test "spell the reference keys and chords" {
+    assert tone_names(scale(tonic(0),0))=="C D E F G A B"
+    assert tone_names(scale(tonic(9),1))=="A B C D E F G"
+    let inputs = ["Dm7","G7","Cmaj7","Bø7","F7","Cdim7","F♯maj7","C/E","D♭7♭9"]
+    let expected = ["D F A C","G B D F","C E G B","B D F A","F A C E♭","C E♭ G♭ B𝄫","F♯ A♯ C♯ E♯","C E G","D♭ F A♭ C♭ E𝄫"]
+    for i in 0..inputs.len() {
+        let parsed = parse_chord(inputs[i])
+        assert parsed.is_some()
+        if parsed is .Some(ch) { assert tone_names(ch.tones)==expected[i] }
+    }
+}
+
+test "aliases retain chord identity and invalid suffixes fail" {
+    let inputs = ["C","Cm","Cmaj7","CM7","CΔ7","Cmin7","C-7","C7","Cm7b5","Cø7","Cdim7","C°7","C7b9","C7#9","C7#11","C7b13","C/E","C7alt"]
+    let ids = [0u64,1,6,6,6,7,7,8,9,9,10,10,19,20,21,22,0,23]
+    for i in 0..ids.len() {
+        let p = parse_chord(inputs[i])
+        assert p.is_some()
+        if p is .Some(ch) { assert ch.quality==ids[i] }
+    }
+    for bad in ["", "H7","ø","Dm77","Q","C/","G/B/E","A/😅","C7x","C#b","Cmajj","C7:3"] {
+        assert parse_chord(bad).is_none()
+    }
+    assert parse_pitch("C♯")!=parse_pitch("D♭")
+}
+
+test "all qualities survive inverse transposition and slash bass spelling" {
+    for pc in 0..12 {
+        for i in 0..SYMBOLS.len() {
+            let ch = make_chord(tonic(0),i,.Some(tonic(4)))
+            let transposed = transpose(ch,tonic(0),tonic(pc))
+            assert transposed.root.pc==pc
+            assert transposed.quality==i
+            assert parse_chord(symbol(transposed)).is_some()
+            assert symbol(transpose(transposed,tonic(pc),tonic(0)))==symbol(ch)
+            for tone in transposed.tones {
+                assert tone.pitch.pc==(pc+tone.semitones)%12
+                assert tone.pitch.letter==(transposed.root.letter+tone.degree-1)%7
+            }
+        }
+    }
+}
+
+test "all scales have unique ascending degrees in each key" {
+    let count = [7u64,7,7,7,5,5,6,7,7,7,7,7,7,6,8,8]
+    for pc in 0..12 {
+        for id in 0..SCALES.len() {
+            let notes = scale(tonic(pc),id)
+            assert notes.len()==count[id]
+            assert notes[0].pitch.pc==pc
+            for i in 1..notes.len() {
+                assert notes[i].semitones>notes[i-1].semitones
+                assert notes[i].semitones<12
+            }
+        }
+    }
+}
+
+test "frets and exact positions invert for all tunings" {
+    let standard = Neck {}
+    assert valid_neck(standard)
+    assert scientific(tonic(9),position(tuning(standard),0,6,5).midi)=="A2"
+    assert scientific(tonic(4),position(tuning(standard),0,1,12).midi)=="E5"
+    assert tuning_of("40 45 50 55 59 108").is_none()
+    assert frequency(69,440)==440.0
+    assert frequency(69,432)==432.0
+    for m in 0..116 {
+        let diff = frequency(m+12,440)-2.0*frequency(m,440)
+        assert diff<0.000001 && diff> -0.000001
+    }
+    for id in 0..8 {
+        for count in FRETS {
+            let n = Neck { tuning: id, capo: 2, frets: count, hi: count-2 }
+            assert valid_neck(n)
+            let opens = tuning(n)
+            for string in 1..=6 {
+                let previous = opens[6-string]+1
+                for fret in 0..=n.hi {
+                    let point = position(opens,n.capo,string,fret)
+                    assert point.midi==previous+1 && point.midi<=127
+                    assert positions(n,point.midi,true).contains(point)
+                    assert positions(n,point.midi%12,false).contains(point)
+                    previous = point.midi
+                }
+            }
+        }
+    }
+}
+
+test "quick entry validates bars and round trips rational lengths" {
+    let default_chart = parse_chart(STANDARD_CHART,0)
+    assert default_chart.error.is_empty()
+    assert default_chart.bars==4
+    assert chord_at(default_chart,PPQ*4)==1
+    shift_chart(mut default_chart,tonic(0),tonic(2))
+    assert chart_text(default_chart)=="| Em7 | A7 | Dmaj7 | Dmaj7 |"
+    let other = parse_chart("| Dm7 G7 | Cmaj7 |",0)
+    assert chart_text(other)=="| Dm7:2 G7:2 | Cmaj7 |"
+    assert parse_chart("Dm7:3 G7:2",0).error.contains("totals 5")
+    assert parse_chart("G7 BadToken",0).error.contains("BadToken")
+    for s in ["","|","G7 || C","G7:1/0","G7:2 Dm","| : |","X7","D:9999999999999999999999","G7:1:2"] {
+        assert !parse_chart(s,0).error.is_empty()
+    }
+    for meter in 0..4 {
+        for n in 1..=8 {
+            let bar = "| "
+            for _i in 0..n { bar.push("G/B ") }
+            bar.push("| G7 |")
+            let parsed = parse_chart(bar,meter)
+            assert parsed.error.is_empty()
+            assert end_of(parsed.segments[n-1])==beats(meter)*PPQ
+            let round = parse_chart(chart_text(parsed),meter)
+            assert chart_text(round)==chart_text(parsed)
+        }
+    }
+}
