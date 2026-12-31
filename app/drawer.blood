@@ -1,0 +1,70 @@
+namespace changes
+
+pub fn drawer(s: State, mut v: web.View<Msg>) {
+    let a = s.setup
+    let n = a.neck
+    let title = match s.panel {
+        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", _ => "Playback"
+    }
+    v.div { v =>
+        v.class("scrim")
+        v.on_click(.Open(0))
+    }
+    v.aside { v =>
+        v.class("drawer")
+        v.attr("role","dialog")
+        v.attr("aria-modal","true")
+        v.aria_label(title)
+        v.header { v =>
+            v.h2 { v => v.text(title) }
+            button(mut v,"subtle","close","","Close",.Open(0))
+        }
+        match s.panel {
+            1 => {
+                v.p { v => v.text("Separate bars with | and split a bar with a space. Add :2 to mark two beats.") }
+                v.el("textarea") { v =>
+                    v.attr("maxlength","4096")
+                    v.aria_label("Chord sequence")
+                    v.attr("name","chart")
+                    v.attr("spellcheck","false")
+                    v.value_prop(s.draft)
+                    v.on_input(.Field(6))
+                }
+                if !s.error.is_empty() { span(mut v,"error",s.error) }
+                else {
+                    let chart = parse_chart(s.draft,a.meter)
+                    span(mut v,"preview",chart_text(chart))
+                }
+                button(mut v,"primary","","Use chart","",.Apply)
+            },
+            2 => {
+                v.h3 { v => v.text("Visible frets") }
+                v.div { v =>
+                    v.class("row")
+                    v.text("From")
+                    number(mut v,4,"First fret",n.lo,0,n.frets-n.capo)
+                    v.text("To")
+                    number(mut v,5,"Last fret",n.hi,0,n.frets-n.capo)
+                }
+                switcher(mut v,"Left-handed",n.left,.Toggle(7))
+                switcher(mut v,"Proportional spacing",n.proportional,.Toggle(8))
+            },
+            3 => {
+                switcher(mut v,"Next chord outlines",a.preview,.Toggle(5))
+                switcher(mut v,"Hide notes",s.hidden,.Toggle(3))
+                button(mut v,"row","","Nearest chord tone","",.Line(3))
+                button(mut v,"row","","First guide line","",.Line(1))
+                button(mut v,"row","","Second guide line","",.Line(2))
+            },
+            _ => {
+                labeled(mut v,3,"Count-in",["Off","1 bar","2 bars"],a.count)
+                switcher(mut v,"Metronome",a.click,.Toggle(1))
+                switcher(mut v,"Demonstration",a.demo,.Toggle(2))
+                v.h3 { v => v.text("Repeat") }
+                button(mut v,"row","","All bars","",.Isolate(0))
+                button(mut v,"row","","Current chord","",.Isolate(1))
+                button(mut v,"row","","Current and next chord","",.Isolate(2))
+            }
+        }
+    }
+}

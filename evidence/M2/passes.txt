@@ -1,0 +1,15 @@
+  ✓  3 [chromium] › tests/studio.spec.js:15:1 › M2 benchmark | transpose, seek, edit and constrain (837ms)
+  ✓  1 [webkit] › tests/studio.spec.js:15:1 › M2 benchmark | transpose, seek, edit and constrain (1.5s)
+  ✓  2 [firefox] › tests/studio.spec.js:15:1 › M2 benchmark | transpose, seek, edit and constrain (2.2s)
+  ✓  4 [chromium] › tests/studio.spec.js:54:1 › M2 first minute | real audio, three changes and return (16.5s)
+  ✓  5 [webkit] › tests/studio.spec.js:54:1 › M2 first minute | real audio, three changes and return (16.3s)
+  ✓  6 [firefox] › tests/studio.spec.js:54:1 › M2 first minute | real audio, three changes and return (16.1s)
+  ✓  7 [chromium] › tests/studio.spec.js:130:1 › M2 layouts | sizing matrix (1.3s)
+  7 passed (20.2s)
+1440 {"width":1440,"bottom":745,"top":805,"head":513.5}
+1280 {"width":1280,"bottom":628,"top":639,"head":431.984375}
+1024 {"width":1024,"bottom":636,"top":687,"head":434.5}
+1920 {"width":1920,"bottom":904,"top":974,"head":647.546875}
+768 {"width":768,"bottom":859,"top":929,"head":618.3125}
+390 {"width":390,"bottom":689,"top":727,"head":487.453125}
+320 {"width":320,"bottom":564,"top":567,"head":395.734375}

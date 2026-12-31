@@ -1,0 +1,81 @@
+namespace changes
+
+priv fn close_to(a: f64, b: f64) -> bool { std.f64.abs(a-b)<0.000001 }
+
+test "first minute guide lines and transposition" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    assert cue(s)=="Play F on the B string, fret 6. Hold it through G7. Move down one fret when Cmaj7 arrives."
+    for i in 0..4 {
+        assert s.path[i].string==2
+        assert s.path[i].fret==if i<2 { 6u64 } else { 5u64 }
+    }
+    change_key(mut s,2,mut c)
+    assert chart_text(s.chart)=="| Em7 | A7 | Dmaj7 | Dmaj7 |"
+    assert target_name(s,0)=="G"
+    assert target_name(s,2)=="F♯"
+    change_key(mut s,0,mut c)
+    let _ = on(mut s,.Line(2),"",mut c)
+    for i in 0..4 {
+        assert s.path[i].string==3
+        assert s.path[i].fret==if i==0 { 5u64 } else { 4u64 }
+    }
+    let _ = on(mut s,.Field(4),"5",mut c)
+    let _ = on(mut s,.Field(5),"9",mut c)
+    for p in s.path { assert p.fret>=5 && p.fret<=9 }
+    let saved = initial(std.json.encode(s.setup))
+    assert saved.setup==s.setup
+}
+
+test "one audio clock sets downbeats, loop and active time" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    play(mut s,mut c)
+    play(mut s,mut c)
+    assert s.clock.generation==1
+    launch(mut s,0.0)
+    let start = s.clock.launch
+    assert s.clock.period==0.75
+    assert loop_beats(s)==16.0
+    let events = window(s,start+3.0)
+    assert events.len()==4
+    for i in 0..4 { assert close_to(events[i].t-start,i.to_f64()*0.75) }
+    for i in 0..5 {
+        let time = start+3.0+i.to_f64()*3.0
+        assert close_to(timestamp(s.clock,i.to_f64()*4.0),time)
+        let _ = frame(mut s,time+0.000001,mut c)
+        assert s.index==i%4
+    }
+    assert close_to(s.clock.active,12.000001)
+    assert s.clock.loops==1
+    silence(mut s,.Paused,mut c)
+    let previous = s.clock.shown
+    play(mut s,mut c)
+    launch(mut s,25.0)
+    assert close_to(beat_at(s.clock,s.clock.launch),previous)
+    let old = s.clock.generation
+    seek(mut s,2,mut c)
+    assert old<s.clock.generation
+    assert s.clock.shown==8.0
+    assert !on(mut s,.Host(1,old.to_u32()),"12",mut c)
+    assert s.clock.waiting
+    silence(mut s,.Stopped,mut c)
+    assert !running(s.clock)
+    assert s.index==0
+}
+
+test "tempo editing during count-in keeps a single audible downbeat" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    play(mut s,mut c)
+    launch(mut s,0.0)
+    pump(mut s,0.4,mut c)
+    tempo(mut s,120,mut c)
+    assert close_to(timestamp(s.clock,-3.0),0.795)
+    assert close_to(timestamp(s.clock,0.0),2.295)
+    let events = window(s,2.5)
+    let bass: u64 = 0
+    for e in events { if e.part==1 { bass+=1 } }
+    assert bass==1
+    assert close_to(beat_at(s.clock,2.795),1.0)
+}

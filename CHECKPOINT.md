@@ -12,3 +12,10 @@
 - `scripts/b test --engine native app/` passed six suites and `scripts/b check --all-errors` passed. See evidence/M1/native.txt and app/theory_tests.blood.
 - Added app/theory, guitar, harmony and chart modules. The static page is still the M0 probe, intentionally independent of these modules for this checkpoint. No open M1 failures.
 - Next replace probe with studio and capture M2 using default, transposition, 5–9, seek, edited bars, screenshots and audio. Freeze before making guide-only recommendations configurable.
+
+## M2 passed · comparison frozen
+
+- Nine native suites, three real audio loops, three edit/transpose/seek/range flows and the Chrome viewport matrix passed. Last commands `sh scripts/clean.sh` and `PROFILE=12 npx playwright test tests/profile.spec.js --project=chromium`. Reproduction, methods, raw data and screenshots in evidence/M2.
+- Replaced M0 probe with Blood state, controls, view, guitar neck, transport and accompaniment. Browser.js, audio.js, tick.js, CSS and SVG are the browser boundary. Source and output at local tag M2.
+- Limitations at this slice include a greedy nearest mode, limited controls and relatively high main-thread utilization. No physical-device tests.
+- Next isolate follow-up toggle for 3rds and 7ths, test persistence, snapshot it separately. Then M3 optimized paths, constraints, lessons and assistance.

@@ -1,0 +1,43 @@
+{
+  "version": "159.0.8154.113",
+  "seconds": 12,
+  "fps": 59.28154877868436,
+  "p95": 16.799999999999272,
+  "slowFrames": 1,
+  "clicks": 21,
+  "driftMs": 0,
+  "taskPercentage": 23.755152162443437,
+  "errors": [],
+  "measurements": [
+    {
+      "Timestamp": 1473933.729191,
+      "Nodes": 1184,
+      "LayoutDuration": 0.014814,
+      "RecalcStyleDuration": 0.046338,
+      "ScriptDuration": 0.210277,
+      "TaskDuration": 0.403621,
+      "JSHeapUsedSize": 3384616,
+      "JSHeapTotalSize": 5586944
+    },
+    {
+      "Timestamp": 1473943.732583,
+      "Nodes": 2965,
+      "LayoutDuration": 0.051147,
+      "RecalcStyleDuration": 1.625209,
+      "ScriptDuration": 0.291572,
+      "TaskDuration": 2.764522,
+      "JSHeapUsedSize": 3042644,
+      "JSHeapTotalSize": 4538368
+    },
+    {
+      "Timestamp": 1473945.732646,
+      "Nodes": 2233,
+      "LayoutDuration": 0.058121,
+      "RecalcStyleDuration": 1.924383,
+      "ScriptDuration": 0.306753,
+      "TaskDuration": 3.25506,
+      "JSHeapUsedSize": 2912804,
+      "JSHeapTotalSize": 4014080
+    }
+  ]
+}

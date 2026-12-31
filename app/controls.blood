@@ -1,0 +1,135 @@
+namespace changes
+
+priv fn icon_path(name: str) -> str {
+    match name {
+        "studio" => "M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 9v6",
+        "book" => "M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14",
+        "list" => "M3 5h13M3 10h10M3 15h6m7 2V8l5-1M16 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0Z",
+        "compass" => "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-2 6-6 2 2-6Z",
+        "progress" => "M4 20v-6m5 6V9m5 11V4m5 16V7",
+        "settings" => "M9 5l1-3h4l1 3 2 1 3-.4 2 3.5-2 2.4v2L22 16l-2 3.4-3-.4-2 1-1 2h-4l-1-2-2-1-3 .4L2 16l2-2.5v-2L2 9l2-3.4 3 .4Z M15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0Z",
+        "share" => "M12 15V2m-5 5 5-5 5 5M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2",
+        "down" => "M6 9l6 6 6-6",
+        "back" => "M14 6l-6 6 6 6",
+        "right" => "M9 6l6 6-6 6",
+        "arrow" => "M3 12h18m-6-6 6 6-6 6",
+        "edit" => "M4 15 16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1 1-6ZM14 5l5 5",
+        "focus" => "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
+        "exit" => "M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5",
+        "target" => "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0ZM12 12h.01",
+        "volume" => "M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8m3-11q7 7 0 14",
+        "mute" => "M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6",
+        "play" => "M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1Z",
+        "pause" => "M5 4h5v16H5zM14 4h5v16h-5z",
+        "stop" => "M6 5h12q1 0 1 1v12q0 1-1 1H6q-1 0-1-1V6q0-1 1-1Z",
+        "previous" => "M5 4h2v16H5zM19 5v14L8 12Z",
+        "next" => "M17 4h2v16h-2zM5 5v14l11-7Z",
+        "restart" => "M3 10a9 9 0 1 1 2 8M3 4v6h6",
+        "repeat" => "M17 2l4 4-4 4m4-4H7a4 4 0 0 0-4 4v2m4 10-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-2",
+        "mixer" => "M5 3v9m0 5v4m7-18v3m0 5v10m7-18v11m0 5v2M2.5 12h5v5h-5zM9.5 6h5v5h-5zM16.5 14h5v5h-5z",
+        "metro" => "M14 7 13 3h-2L4 21h16l-3-8M7 16h10m-5 0 8-12m-4 3 3 2",
+        "plus" => "M5 12h14m-7-7v14",
+        "minus" => "M5 12h14",
+        "close" => "M5 5l14 14M19 5 5 19",
+        "eye" => "M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+        "blind" => "M3 3l18 18M9 5Q17 3 22 12l-3 4M5 7l-3 5q6 10 14 6",
+        "range" => "M3 5v14m18-14v14M6 12h12M9 9l-3 3 3 3m6-6 3 3-3 3",
+        "layers" => "M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5",
+        "menu" => "M3 5h18M3 12h18M3 19h18",
+        "timer" => "M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM10 1h4m-2 7v5l3 2",
+        "check" => "M4 12l5 5L20 6",
+        "music" => "M9 17V6l12-3v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0ZM21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0Z",
+        _ => ""
+    }
+}
+
+pub fn icon(mut v: web.View<Msg>, name: str) {
+    let d = icon_path(name)
+    v.svg("0 0 24 24") { v =>
+        v.attr("aria-hidden","true")
+        v.class("icon i-$name")
+        v.attr("fill",match name { "play"|"pause"|"previous"|"next"|"stop" => "currentColor", _ => "none" })
+        v.attr("stroke","currentColor")
+        v.attr("stroke-width","1.75")
+        v.attr("stroke-linecap","round")
+        v.attr("stroke-linejoin","round")
+        v.svg_path(d)
+    }
+}
+
+pub fn span(mut v: web.View<Msg>, cls: str, text: str) {
+    v.span { v => v.class(cls); v.text(text) }
+}
+
+pub fn button(mut v: web.View<Msg>, cls: str, graphic: str, text: str, label: str, msg: Msg) {
+    v.button { v =>
+        v.type_attr("button")
+        v.class(cls)
+        v.on_click(msg)
+        if !label.is_empty() { v.aria_label(label); v.attr("title",label) }
+        if !graphic.is_empty() { icon(mut v,graphic) }
+        if !text.is_empty() { v.span { v => v.text(text) } }
+    }
+}
+
+pub fn active(on: bool) -> str { if on { " active" } else { "" } }
+
+pub fn option(mut v: web.View<Msg>, val: u64, label: str, selected: u64) {
+    v.option { v =>
+        v.attr("value","$val")
+        v.bool_attr("selected",val==selected)
+        v.text(label)
+    }
+}
+
+pub fn select(mut v: web.View<Msg>, id: u64, cls: str, label: str, values: [str], chosen: u64) {
+    v.label { v =>
+        v.class("choice $cls")
+        v.attr("title",label)
+        v.select { v =>
+            v.aria_label(label)
+            v.on_change(.Field(id))
+            v.attr("name","field-$id")
+            for i in 0..values.len() { option(mut v,i,values[i],chosen) }
+            v.value_prop("$chosen")
+        }
+        icon(mut v,"down")
+    }
+}
+
+pub fn labeled(mut v: web.View<Msg>, id: u64, label: str, values: [str], chosen: u64) {
+    v.div { v =>
+        v.class("row")
+        v.text(label)
+        select(mut v,id,"",label,values,chosen)
+    }
+}
+
+pub fn switcher(mut v: web.View<Msg>, label: str, state: bool, msg: Msg) {
+    v.button { v =>
+        v.class("row switch${active(state)}")
+        v.attr("role","switch")
+        v.attr("aria-checked",if state { "true" } else { "false" })
+        v.aria_label(label)
+        v.text(label)
+        v.span { v => v.class("track") }
+        v.on_click(msg)
+    }
+}
+
+pub fn number(mut v: web.View<Msg>, id: u64, label: str, value: u64, min: u64, max: u64) {
+    v.input { v =>
+        v.type_attr("number")
+        v.attr("min","$min")
+        v.attr("max","$max")
+        v.attr("inputmode","numeric")
+        v.value_prop("$value")
+        v.aria_label(label)
+        v.on_change(.Field(id))
+            v.attr("name","field-$id")
+    }
+}
+
+pub fn two(n: u64) -> str { if n<10 { "0$n" } else { "$n" } }
+
+pub fn mmss(secs: u64) -> str { "${two(secs/60)}:${two(secs%60)}" }

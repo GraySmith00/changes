@@ -1,0 +1,142 @@
+namespace changes
+
+@derive(std.Json, Eq, Show)
+pub struct Setup {
+    pub key: u64 = 0
+    pub minor: bool = false
+    pub name: str = "Major ii–V–I"
+    pub preset: str = "major251"
+    pub text: str = "| Dm7 | G7 | Cmaj7 | Cmaj7 |"
+    pub meter: u64 = 0
+    pub bpm: u64 = 80
+    pub reference: u64 = 440
+    pub count: u64 = 1
+    pub click: bool = true
+    pub demo: bool = false
+    pub line: u64 = 1
+    pub labels: u64 = 0
+    pub neck: Neck = Neck {}
+    pub preview: bool = false
+    pub loop_on: bool = true
+}
+
+pub fn valid_setup(a: Setup) -> bool {
+    a.key<12 && a.name.len()<=120 && a.preset.len()<=64 && a.meter<=3 &&
+    a.bpm>=30 && a.bpm<=300 && a.reference>=400 && a.reference<=480 &&
+    a.count<=2 && a.line>=1 && a.line<=3 && a.labels<6 && valid_neck(a.neck) &&
+    parse_chart(a.text,a.meter).error.is_empty()
+}
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Host(u32,u32)
+    Play
+    Stop
+    Restart
+    Previous
+    Next
+    Seek(u64)
+    Line(u64)
+    Select(u64,u64)
+    Field(u64)
+    Toggle(u64)
+    Tempo(i64)
+    Open(u64)
+    Apply
+    Isolate(u64)
+    Tap
+}
+
+pub struct State {
+    pub setup: Setup
+    pub chart: Chart
+    pub path: Vec<Position> = []
+    pub picked: Option<Position> = .None
+    pub clock: Transport = Transport {}
+    pub score: Vec<Strike> = []
+    pub index: u64 = 0
+    pub first: u64 = 0
+    pub last: u64 = 0
+    pub panel: u64 = 0
+    pub draft: str = ""
+    pub error: str = ""
+    pub notice: str = ""
+    pub hidden: bool = false
+    pub focused: bool = false
+    pub width: u64 = 1440
+    pub revision: u64 = 1
+    pub taps: Vec<u64> = []
+}
+
+pub fn initial(raw: str) -> State {
+    let a = Setup {}
+    if raw.len()>0 && raw.len()<=32768 {
+        let saved = std.json.decode<Setup>(raw) ?? Setup {}
+        if valid_setup(saved) { a = saved.clone() }
+    }
+    let chart = parse_chart(a.text,a.meter)
+    let last = chart.segments.len()-1
+    let s = State { setup: move a, chart: move chart, last }
+    refresh(mut s)
+    s
+}
+
+pub fn refresh(mut s: State) {
+    s.path = guide_path(s.setup,s.chart,s.picked)
+    s.score = accompaniment(s)
+    s.revision += 1
+}
+
+pub fn current(s: State) -> u64 { s.index }
+
+pub fn following(s: State) -> u64 {
+    if s.index>=s.last { s.first } else { s.index+1 }
+}
+
+pub fn preceding(s: State) -> u64 {
+    if s.index<=s.first { s.last } else { s.index-1 }
+}
+
+pub fn line_name(a: Setup) -> str {
+    match a.line { 1 => "Line 1", 2 => "Line 2", _ => "Nearest" }
+}
+
+pub fn target_name(s: State, i: u64) -> str {
+    if i>=s.path.len() { return "—" }
+    let pc = s.path[i].midi%12
+    if tone_at(s.chart.segments[i].chord.tones,pc) is .Some(t) { return spelled(t.pitch) }
+    spelled(tonic(pc))
+}
+
+pub fn default_line(s: State) -> bool {
+    s.setup.preset=="major251" && s.setup.key==0 && s.path.len()==4 && s.setup.neck.tuning==0 &&
+    s.setup.neck.capo==0 && s.setup.line<=2 && s.path[0].string==s.setup.line+1 &&
+    s.path[1].string==s.path[0].string && s.path[2].string==s.path[0].string &&
+    s.path[0].fret==7-s.setup.line && s.path[2].fret==6-s.setup.line
+}
+
+pub fn cue(s: State) -> str {
+    if s.hidden { return "Listen for the change. Sing your next note before you play it." }
+    if s.path.is_empty() { return "No target in this range. Widen the fret window or enable another string." }
+    if default_line(s) {
+        if s.setup.line==1 {
+            return match s.index {
+                0 => "Play F on the B string, fret 6. Hold it through G7. Move down one fret when Cmaj7 arrives.",
+                1 => "Keep F ringing. It was the minor third of Dm7. Now it’s the minor seventh of G7.",
+                2 => "Move down one fret to E. The seventh of G7 resolves to the major third of Cmaj7.",
+                _ => "Hold E through this bar. Move back up one fret to F when Dm7 returns."
+            }
+        }
+        return match s.index {
+            0 => "Play C on the G string, fret 5. Move down one fret to B when G7 arrives.",
+            1 => "Land on B, the major third of G7. Keep it ringing into Cmaj7.",
+            2 => "Keep B at fret 4. The major third of G7 becomes the major seventh of Cmaj7.",
+            _ => "Stay on B. Rise one fret to C as Dm7 returns."
+        }
+    }
+    let p = s.path[s.index]
+    let next = s.path[following(s)]
+    let point = "Play ${target_name(s,s.index)} on string ${p.string}, fret ${p.fret}."
+    if next==p { return "$point Hold it through the change." }
+    "$point Next, find ${target_name(s,following(s))} on string ${next.string}, fret ${next.fret}."
+}

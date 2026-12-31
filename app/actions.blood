@@ -1,0 +1,173 @@
+namespace changes
+
+pub fn persist(s: State, mut c: web.Cmds<Msg>) {
+    c.port("app","save ${std.json.encode(s.setup)}")
+}
+
+pub fn rebuild(mut s: State, mut c: web.Cmds<Msg>) {
+    refresh(mut s)
+    if running(s.clock) { begin(mut s,s.clock.shown,mut c) }
+}
+
+pub fn change_key(mut s: State, key: u64, mut c: web.Cmds<Msg>) {
+    if key>11 { return }
+    shift_chart(mut s.chart,tonic(s.setup.key),tonic(key))
+    s.setup.key = key
+    s.setup.text = chart_text(s.chart)
+    s.picked = .None
+    rebuild(mut s,mut c)
+}
+
+priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) -> bool {
+    let n = std.num.parse_u64(value) ?? 10000u64
+    match id {
+        1 => change_key(mut s,n,mut c),
+        2 => tempo(mut s,if n==10000 { s.setup.bpm } else { n },mut c),
+        3 => s.setup.count = std.num.min(2u64,n),
+        4 | 5 => {
+            let top = s.setup.neck.frets-s.setup.neck.capo
+            let f = std.num.min(top,n)
+            if id==4 {
+                s.setup.neck.lo = f
+                s.setup.neck.hi = std.num.max(s.setup.neck.hi,f)
+            } else {
+                s.setup.neck.hi = f
+                s.setup.neck.lo = std.num.min(s.setup.neck.lo,f)
+            }
+            rebuild(mut s,mut c)
+        },
+        6 => {
+            s.draft = value.clone()
+            s.error = parse_chart(value,s.setup.meter).error
+            return true
+        },
+        7 => { s.setup.labels = std.num.min(5u64,n); s.hidden = false },
+        8 => {
+            let chart = parse_chart(s.setup.text,n)
+            if !chart.error.is_empty() { s.notice = chart.error; return true }
+            silence(mut s,.Stopped,mut c)
+            s.setup.meter = n
+            s.chart = move chart
+            refresh(mut s)
+        },
+        _ => return false
+    }
+    true
+}
+
+priv fn toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
+    match id {
+        1 => { s.setup.click = !s.setup.click; rebuild(mut s,mut c) },
+        2 => { s.setup.demo = !s.setup.demo; rebuild(mut s,mut c) },
+        3 => s.hidden = !s.hidden,
+        4 => s.focused = !s.focused,
+        5 => s.setup.preview = !s.setup.preview,
+        6 => { s.setup.loop_on = !s.setup.loop_on; rebuild(mut s,mut c) },
+        7 => s.setup.neck.left = !s.setup.neck.left,
+        8 => s.setup.neck.proportional = !s.setup.neck.proportional,
+        _ => ()
+    }
+}
+
+priv fn handle_host(mut s: State, kind: u32, id: u32, value: str, mut c: web.Cmds<Msg>) -> bool {
+    let now = std.num.parse_f64(value) ?? 0.0
+    if kind<=4 && id.to_u64()!=s.clock.generation { return false }
+    match kind {
+        1 => { launch(mut s,now); pump(mut s,now,mut c); false },
+        2 => { pump(mut s,now,mut c); false },
+        3 => frame(mut s,now,mut c),
+        4 => {
+            silence(mut s,.Suspended,mut c)
+            s.notice = "Audio paused. Press Play to retry."
+            true
+        },
+        5 => {
+            s.width = id.to_u64()
+            s.revision += 1
+            true
+        },
+        6 => {
+            let tap = id.to_u64()
+            if !s.taps.is_empty() {
+                let last = s.taps[s.taps.len()-1]
+                if tap<=last || tap>last+2200 { s.taps.clear() }
+            }
+            s.taps.push(tap)
+            let n = s.taps.len()
+            if n>=2 {
+                let count = std.num.min(4u64,n-1)
+                let gap = tap-s.taps[n-count-1]
+                tempo(mut s,(60000*count+gap/2)/gap,mut c)
+                persist(s,mut c)
+            }
+            if n>12 { s.taps = s.taps.slice(n-5,n) }
+            true
+        },
+        7 => { s.notice = value.clone(); true },
+        _ => false
+    }
+}
+
+pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
+    if msg is .Host(kind,id) { return handle_host(mut s,kind,id,value,mut c) }
+    s.notice = ""
+    match msg {
+        .Play => {
+            if running(s.clock) { silence(mut s,.Paused,mut c) }
+            else { play(mut s,mut c) }
+        },
+        .Stop => silence(mut s,.Stopped,mut c),
+        .Restart => { silence(mut s,.Stopped,mut c); play(mut s,mut c) },
+        .Previous => seek(mut s,preceding(s),mut c),
+        .Next => seek(mut s,following(s),mut c),
+        .Seek(i) => seek(mut s,i,mut c),
+        .Line(i) => { s.setup.line = i; rebuild(mut s,mut c); persist(s,mut c) },
+        .Select(string,fret) => {
+            let p = position(tuning(s.setup.neck),s.setup.neck.capo,string,fret)
+            s.picked = .Some(p)
+            if s.setup.line==3 { rebuild(mut s,mut c) }
+            c.port("app","note ${frequency(p.midi,s.setup.reference)}")
+        },
+        .Field(id) => {
+            if !handle_field(mut s,id,value,mut c) { return false }
+            if id!=6 { persist(s,mut c) }
+        },
+        .Toggle(id) => { toggle(mut s,id,mut c); persist(s,mut c) },
+        .Tempo(delta) => {
+            let rate = std.num.clamp(s.setup.bpm.to_i64()+delta,30i64,300i64)
+            tempo(mut s,rate.to_u64(),mut c)
+            persist(s,mut c)
+        },
+        .Open(panel) => {
+            s.panel = panel
+            s.error = ""
+            if panel==1 { s.draft = s.setup.text.clone() }
+        },
+        .Apply => {
+            let chart = parse_chart(s.draft,s.setup.meter)
+            if !chart.error.is_empty() { s.error = chart.error; return true }
+            s.first = 0
+            s.last = chart.segments.len()-1
+            s.chart = move chart
+            silence(mut s,.Stopped,mut c)
+            s.setup.text = chart_text(s.chart)
+            s.setup.name = "Custom changes"
+            s.setup.preset = "custom"
+            s.panel = 0
+            refresh(mut s)
+            persist(s,mut c)
+        },
+        .Isolate(n) => {
+            s.first = if n==0 { 0 } else { s.index }
+            s.last = if n==0 { s.chart.segments.len()-1 } else { std.num.min(s.index+n-1,s.chart.segments.len()-1) }
+            s.setup.loop_on = true
+            refresh(mut s)
+            seek(mut s,s.first,mut c)
+            s.panel = 0
+        },
+        .Tap => c.port("app","tap"),
+        .Host(_,_) => ()
+    }
+    s.revision += 1
+    true
+}

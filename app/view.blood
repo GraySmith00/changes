@@ -1,0 +1,238 @@
+namespace changes
+
+pub fn navigation(s: State, mut v: web.View<Msg>) {
+    v.header { v =>
+        v.class("mast")
+        v.div { v =>
+            v.class("wrap nav-wrap")
+            v.div { v =>
+                v.class("brand")
+                v.svg("0 0 36 36") { v =>
+                    v.attr("aria-hidden","true")
+                    v.attr("fill","currentColor")
+                    v.svg_path("M32 5H17a14 14 0 0 0 0 28h8l2-5H17a9 9 0 0 1 0-18h13ZM17 13h12l-1.8 4H17a2 2 0 0 0 0 4h9l-1.8 4H17a6 6 0 0 1 0-12Z")
+                }
+                v.text("Changes")
+            }
+            v.nav { v =>
+                v.aria_label("Main navigation")
+                button(mut v,"nav-item active","studio","Studio","Studio",.Open(0))
+                button(mut v,"nav-item","list","Progressions","Progressions",.Open(1))
+            }
+            v.div { v =>
+                v.class("utilities")
+                button(mut v,"subtle","settings","","Settings",.Open(2))
+                button(mut v,"soft","edit","Edit chart","Edit chart",.Open(1))
+            }
+        }
+    }
+}
+
+pub fn toolbar(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("toolbar")
+        v.button { v =>
+            v.class("chart-name")
+            v.on_click(.Open(1))
+            span(mut v,"",s.setup.name)
+            icon(mut v,"down")
+        }
+        v.label { v =>
+            v.class("choice key")
+            v.select { v =>
+                v.aria_label("Key")
+                v.attr("name","key")
+                v.on_change(.Field(1))
+                let mode = if s.setup.minor { "minor" } else { "major" }
+                for i in 0..12 { option(mut v,i,"${spelled(tonic(i))} $mode",s.setup.key) }
+                v.value_prop("${s.setup.key}")
+            }
+            icon(mut v,"down")
+        }
+        button(mut v,"plain mode","target",if s.setup.line<3 { "Guide tones" } else { "Nearest tone" },"Practice mode",.Open(3))
+        button(mut v,"subtle focus",if s.focused { "exit" } else { "focus" },if s.focused { "Exit focus" } else { "Focus" },"Focus view",.Toggle(4))
+    }
+}
+
+priv fn harmony(s: State, mut v: web.View<Msg>) {
+    let a = s.setup
+    let ch = s.chart.segments[s.index].chord
+    let next = s.chart.segments[following(s)].chord
+    v.section { v =>
+        v.class("harmony")
+        v.aria_label("Harmony")
+        v.div { v =>
+            v.class("chord-info")
+            let sym = symbol(ch)
+            v.h1 { v =>
+                v.class(if sym.len()>6 { "chord long" } else { "chord" })
+                v.text(sym)
+            }
+            v.div { v =>
+                v.class("formula")
+                v.div { v =>
+                    v.class("chord-name")
+                    v.text("${spelled(ch.root)} ${QUALITIES[ch.quality]}")
+                    span(mut v,"roman",roman(ch,tonic(a.key)))
+                }
+                if !s.hidden {
+                    v.div { v =>
+                        v.class("tones")
+                        for t in ch.tones {
+                            v.div { v =>
+                                v.class(color_class(t.degree))
+                                v.attr("title",interval_name(t))
+                                v.text(spelled(t.pitch))
+                                span(mut v,"degree",degree_name(t))
+                            }
+                        }
+                    }
+                }
+            }
+            v.div { v =>
+                v.class("up-next")
+                icon(mut v,"arrow")
+                v.div { v =>
+                    span(mut v,"eyebrow","Next")
+                    v.strong { v => v.text(symbol(next)) }
+                }
+            }
+        }
+        v.div { v =>
+            v.class("coach")
+            v.div { v =>
+                v.class("coach-head")
+                v.div { v =>
+                    v.class("segment")
+                    button(mut v,active(a.line==1),"","Line 1","Line 1",.Line(1))
+                    button(mut v,active(a.line==2),"","Line 2","Line 2",.Line(2))
+                    if a.line==3 { button(mut v,"active","","Nearest","Nearest",.Line(3)) }
+                }
+                if !s.hidden && !s.path.is_empty() {
+                    v.div { v =>
+                        v.class("route")
+                        for i in s.first..=std.num.min(s.first+3,s.last) {
+                            if i>s.first { icon(mut v,"arrow") }
+                            span(mut v,active(i==s.index),target_name(s,i))
+                        }
+                    }
+                }
+                button(mut v,"demo${active(a.demo)}",if a.demo { "volume" } else { "mute" },"Demo",if a.demo { "Mute demonstration" } else { "Hear demonstration" },.Toggle(2))
+            }
+            v.p { v => v.id("cue"); v.text(cue(s)) }
+        }
+    }
+}
+
+pub fn timeline(s: State, mut v: web.View<Msg>) {
+    let parts = s.chart.segments
+    let size = beats(s.setup.meter)
+    v.section { v =>
+        v.class("timeline")
+        v.aria_label("Chord timeline")
+        for i in 0..parts.len() {
+            let p = parts[i]
+            let ch = symbol(p.chord)
+            let current_chord = i==s.index
+            let unit = p.length.to_f64()/(size*PPQ).to_f64()
+            let ratio = "flex-grow: $unit"
+            let outside = if i<s.first || i>s.last { " outside" } else { "" }
+            v.button { v =>
+                v.class("bar${active(current_chord)}$outside")
+                v.style_attr(ratio)
+                v.on_click(.Seek(i))
+                v.aria_label("Bar ${p.bar+1}, $ch, ${duration_text(p.length)} beats")
+                if current_chord { v.attr("aria-current","step") }
+                span(mut v,"symbol",ch)
+                span(mut v,"measure",two(p.bar+1))
+                v.div { v =>
+                    v.class("ticks")
+                    let tick = PPQ/subdivisions(s.setup.meter)
+                    let n = p.start
+                    while n<end_of(p) {
+                        span(mut v,if n%PPQ==0 { "tick beat" } else { "tick" },"")
+                        n += tick
+                    }
+                }
+                if current_chord { span(mut v,"head","") }
+            }
+        }
+    }
+}
+
+pub fn transport(s: State, mut v: web.View<Msg>) {
+    let a = s.setup
+    let live = running(s.clock)
+    v.footer { v =>
+        v.class("transport")
+        v.div { v =>
+            v.class("wrap deck")
+            v.div { v =>
+                v.class("player")
+                button(mut v,"subtle restart-btn","restart","","Restart",.Restart)
+                button(mut v,"subtle","previous","","Previous chord",.Previous)
+                button(mut v,"primary play-btn",if live { "pause" } else { "play" },"",if live { "Pause" } else { "Play" },.Play)
+                button(mut v,"subtle","next","","Next chord",.Next)
+                button(mut v,"subtle","stop","","Stop",.Stop)
+                button(mut v,"subtle repeat-btn${active(a.loop_on)}","repeat","","Loop",.Toggle(6))
+            }
+            v.div { v =>
+                v.class("position")
+                if s.clock.count>0 { span(mut v,"count","Count in · ${s.clock.count}") }
+                else { span(mut v,"","Bar ${s.chart.segments[s.index].bar+1} · Beat ${s.clock.beat+1}") }
+                v.div { v =>
+                    v.class("beats")
+                    for i in 0..beats(a.meter) {
+                        let which = if s.clock.count>0 { (a.count*beats(a.meter)-s.clock.count)%beats(a.meter) } else { s.clock.beat }
+                        span(mut v,active(which==i),"")
+                    }
+                }
+            }
+            v.div { v =>
+                v.class("tempo")
+                button(mut v,"subtle","minus","","Slower",.Tempo(-1))
+                number(mut v,2,"Tempo",a.bpm,30,300)
+                span(mut v,"unit","BPM")
+                button(mut v,"subtle","plus","","Faster",.Tempo(1))
+                button(mut v,"tap","","Tap","Tap tempo",.Tap)
+            }
+            select(mut v,8,"meter","Meter",METERS,a.meter)
+            v.div { v =>
+                v.class("extras")
+                select(mut v,3,"count-mode","Count-in",["No count","1 bar","2 bars"],a.count)
+                button(mut v,"subtle click-btn${active(a.click)}","metro","","Metronome",.Toggle(1))
+                button(mut v,"subtle","mixer","","Playback settings",.Open(4))
+            }
+            v.div { v =>
+                v.class("time")
+                v.attr("title","Active practice time")
+                icon(mut v,"timer")
+                v.text(mmss(s.clock.active.to_u64()))
+            }
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class(if s.focused { "studio-shell focused" } else { "studio-shell" })
+        if !s.focused { navigation(s,mut v) }
+        v.main_el { v =>
+            v.class("wrap workspace")
+            toolbar(s,mut v)
+            harmony(s,mut v)
+            timeline(s,mut v)
+            v.memo(101,s.revision*256+s.index) { v => fretboard(s,mut v) }
+        }
+        transport(s,mut v)
+        if s.panel!=0 { drawer(s,mut v) }
+        if !s.notice.is_empty() {
+            v.div { v =>
+                v.class("notice")
+                v.attr("role","status")
+                v.text(s.notice)
+                button(mut v,"subtle","close","","Dismiss",.Open(s.panel))
+            }
+        }
+    }
+}

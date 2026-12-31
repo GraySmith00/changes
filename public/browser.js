@@ -1,0 +1,110 @@
+import {mountWasm} from './blood-dom.js'
+import {audioHost} from './audio.js'
+
+const root=document.getElementById('app')
+const tooltip=document.getElementById('tooltip')
+const notify=(...args)=>ui.notify(...args)
+const sound=audioHost(notify)
+let ui, saved='', storage=true, prior, dialog, bar
+try { saved=localStorage.getItem('changes.setup')||'' }
+catch { storage=false }
+
+root.addEventListener('bw-port',({detail})=>{
+  const split=detail.indexOf(' ')
+  const op=split<0?detail:detail.slice(0,split)
+  const arg=detail.slice(split+1)
+  switch(op){
+    case 'frame': document.documentElement.style.setProperty('--pos',arg+'%');break
+    case 'save':
+      if(storage) {
+        try {localStorage.setItem('changes.setup',arg)}
+        catch {storage=false;notify(7,0,'Storage unavailable. Changes will last for this session.')}
+      }
+      break
+    case 'tap': notify(6,Math.round(performance.now()),'');break
+    default: sound(op,arg)
+  }
+})
+
+const $=s=>root.querySelector(s)
+const click=label=>$('[aria-label="'+label+'"]')?.click()
+function afterPatch(){
+  const panel=$('.drawer')
+  if(panel!==dialog){
+    if(panel) {
+      prior=document.activeElement
+      panel.querySelector('button')?.focus({preventScroll:true})
+    } else if(prior?.isConnected) prior.focus({preventScroll:true})
+    for(const el of root.querySelectorAll('.mast,.workspace,.transport')) el.inert=!!panel
+    dialog=panel
+    tooltip.hidden=true
+  }
+  const next=$('.bar.active')
+  if(bar!==next && next) {
+    bar=next
+    const parent=next.parentElement
+    const a=next.getBoundingClientRect(), b=parent.getBoundingClientRect()
+    if(a.right>b.right+1 || a.left<b.left-1) parent.scrollLeft+=a.left-b.left-(b.width-a.width)/2
+  }
+}
+const shortcuts={ArrowLeft:'Previous chord',ArrowRight:'Next chord',ArrowUp:'Faster',ArrowDown:'Slower',m:'Metronome',l:'Loop',t:'Tap tempo',f:'Focus view',Enter:'Restart'}
+document.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.metaKey||event.altKey||event.isComposing) return
+  const t=event.target, k=event.key.length===1?event.key.toLowerCase():event.key
+  if(k==='Escape'){
+    if(dialog) click('Close')
+    else if($('.focused')) click('Focus view')
+    tooltip.hidden=true
+    return
+  }
+  if(dialog || t.closest('input,select,textarea,[contenteditable="true"]')) return
+  if(t.classList.contains('cell') && k.startsWith('Arrow')) {
+    const s=+t.dataset.string+(k==='ArrowDown')-(k==='ArrowUp')
+    const f=+t.dataset.fret+((k==='ArrowRight')-(k==='ArrowLeft'))*($('.lefty')?-1:1)
+    $('.cell[data-string="'+s+'"][data-fret="'+f+'"]')?.focus()
+    event.preventDefault()
+    return
+  }
+  if((k===' '||k==='Enter')&&t.closest('button')) return
+  if(k===' '){event.preventDefault();if(!event.repeat) $('.play-btn')?.click()}
+  else if(k==='h') $('.eyes')?.click()
+  else if(shortcuts[k]) {event.preventDefault();click(shortcuts[k])}
+})
+
+function showTip(el) {
+  if(!el?.dataset.detail) return
+  const r=el.getBoundingClientRect()
+  tooltip.textContent=el.dataset.detail
+  tooltip.hidden=false
+  const x=Math.min(innerWidth-tooltip.offsetWidth-10,Math.max(10,r.x+r.width/2-tooltip.offsetWidth/2))
+  tooltip.style.left=x+'px'
+  tooltip.style.top=(r.top>tooltip.offsetHeight+12?r.top-tooltip.offsetHeight-7:r.bottom+7)+'px'
+}
+let hover
+function clearTip(){clearTimeout(hover);tooltip.hidden=true}
+root.addEventListener('pointerover',e=>{
+  const cell=e.target.closest('.cell')
+  if(cell && e.pointerType==='mouse'){clearTip();hover=setTimeout(()=>showTip(cell),360)}
+})
+root.addEventListener('pointerout',clearTip)
+root.addEventListener('pointerdown',e=>{
+  clearTip()
+  const cell=e.target.closest('.cell')
+  if(cell && e.pointerType!=='mouse') hover=setTimeout(()=>showTip(cell),450)
+})
+root.addEventListener('pointerup',()=>clearTimeout(hover))
+root.addEventListener('focusin',e=>{if(e.target.matches('.cell:focus-visible')) showTip(e.target)})
+root.addEventListener('focusout',clearTip)
+addEventListener('resize',()=>{clearTip();notify(5,innerWidth,'')})
+try {
+  ui=await mountWasm('./studio.wasm',root,{state:saved,initialOutCap:262144})
+  const observer=new MutationObserver(afterPatch)
+  observer.observe(root,{childList:true,attributes:true,subtree:true,attributeFilter:['class']})
+  notify(5,innerWidth,'')
+  if(!storage) notify(7,0,'Local storage is unavailable. You can still practice.')
+  afterPatch()
+  performance.mark('changes-ready')
+} catch(error){
+  root.textContent='Changes could not load. Reload with a connection to try again.'
+  console.error(error)
+}

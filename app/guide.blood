@@ -1,0 +1,35 @@
+namespace changes
+
+pub fn guide_path(a: Setup, chart: Chart, picked: Option<Position>) -> Vec<Position> {
+    let path: Vec<Position> = []
+    let neck = a.neck
+    let open_notes = tuning(neck)
+    let preferred: u64 = if a.line==2 { 3 } else { 2 }
+    let cursor = picked ?? position(open_notes,neck.capo,preferred,std.num.clamp(5u64,neck.lo,neck.hi))
+    for i in 0..chart.segments.len() {
+        let ch = chart.segments[i].chord
+        let cost: u64 = std.u64.MAX
+        let best = cursor
+        for string in 1..=6 {
+            if !on_string(neck.strings,string) { continue }
+            for f in neck.lo..=neck.hi {
+                let p = position(open_notes,neck.capo,string,f)
+                let .Some(t) = tone_at(ch.tones,p.midi) else { continue }
+                let score = distance(p.midi,cursor.midi)*20 + distance(f,cursor.fret)*2 + distance(string,cursor.string)*4
+                if a.line<=2 {
+                    if t.degree!=3 && t.degree!=7 { score+=1600 }
+                    if a.preset=="major251" {
+                        let third = (a.line==1 && i!=1) || (a.line==2 && i==1)
+                        if t.degree!=if third { 3u64 } else { 7u64 } { score+=4000 }
+                    }
+                    if string!=preferred { score+=600 }
+                }
+                if score<cost { cost = score; best = p }
+            }
+        }
+        if cost==std.u64.MAX { return [] }
+        path.push(best)
+        cursor = best
+    }
+    path
+}

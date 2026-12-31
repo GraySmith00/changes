@@ -1,0 +1,106 @@
+namespace changes
+
+@derive(Copy, Show)
+pub struct Strike {
+    pub pulse: u64
+    pub duration: u64
+    pub hz: f64
+    pub velocity: f64
+    pub voice: u64
+    pub part: u64
+}
+
+@derive(std.Json)
+pub struct Sound {
+    pub t: f64
+    pub d: f64
+    pub hz: f64
+    pub v: f64
+    pub voice: u64
+    pub part: u64
+}
+
+pub fn attack(mut notes: Vec<Strike>, pulse: u64, duration: u64, hz: f64, velocity: f64, voice: u64, part: u64) {
+    notes.push(Strike { pulse,duration,hz,velocity,voice,part })
+}
+
+pub fn accompaniment(s: State) -> Vec<Strike> {
+    let a = s.setup
+    let notes: Vec<Strike> = []
+    let start = s.chart.segments[s.first].start
+    let size = beats(a.meter)
+    let total = end_of(s.chart.segments[s.last])-start
+    let offset: u64 = 0
+    while offset<total {
+        if a.click {
+            let down = (start+offset)%(size*PPQ)==0
+            attack(mut notes,offset,48,if down { 1600.0 } else { 1120.0 },if down { 0.76 } else { 0.52 },3,3)
+        }
+        offset += PPQ
+    }
+    for i in s.first..=s.last {
+        let part = s.chart.segments[i]
+        let ch = part.chord
+        let pulse = part.start-start
+        for t in ch.tones {
+            if t.degree==11 && contains_degree(ch,13) { continue }
+            if t.degree==5 && ch.tones.len()>=5 { continue }
+            let midi = if t.degree==1 { 48+t.pitch.pc } else { 53+(t.pitch.pc+7)%12 }
+            let level = if t.degree==5 { 0.52 } else { 0.71 }
+            attack(mut notes,pulse,part.length*94/100,frequency(midi,a.reference),level,0,0)
+        }
+        let bass = ch.bass ?? ch.root
+        let low = 28+(bass.pc+8)%12
+        let beat: u64 = 0
+        while beat<part.length {
+            let length = std.num.min(2*PPQ,part.length-beat)
+            attack(mut notes,pulse+beat,length*87/100,frequency(low,a.reference),if beat==0 { 0.88 } else { 0.65 },1,1)
+            beat += 2*PPQ
+        }
+        if a.demo && !s.path.is_empty() && (i==s.first || s.path[i].midi!=s.path[i-1].midi) {
+            let last = i
+            while last<s.last && s.path[last+1].midi==s.path[i].midi { last += 1 }
+            let duration = end_of(s.chart.segments[last])-part.start
+            attack(mut notes,pulse,duration,frequency(s.path[i].midi,a.reference),0.95,2,4)
+        }
+    }
+    notes
+}
+
+pub fn loop_beats(s: State) -> f64 {
+    (end_of(s.chart.segments[s.last])-s.chart.segments[s.first].start).to_f64()/840.0
+}
+
+pub fn timed(t: Transport, start: f64, strike: Strike, mut batch: Vec<Sound>) {
+    let beat = start+strike.pulse.to_f64()/840.0
+    let time = timestamp(t,beat)
+    let finish = timestamp(t,beat+strike.duration.to_f64()/840.0)
+    if time<t.until && (t.until!=t.launch || finish<=t.until+0.01 || strike.voice==3) { return }
+    let when = std.num.max(time,t.until)
+    batch.push(Sound { t: when, d: finish-when, hz: strike.hz, v: strike.velocity, voice: strike.voice, part: strike.part })
+}
+
+pub fn window(s: State, through: f64) -> Vec<Sound> {
+    let batch: Vec<Sound> = []
+    let t = s.clock
+    let length = loop_beats(s)
+    if t.until<timestamp(t,0.0) {
+        let count = s.setup.count*beats(s.setup.meter)
+        for i in 0..count {
+            let time = timestamp(t,i.to_f64()-count.to_f64())
+            if time>=t.until-0.0000001 && time<through {
+                let high = i%beats(s.setup.meter)==0
+                batch.push(Sound { t: time, d: 0.07, hz: if high { 1720.0 } else { 1220.0 },v: 1.0,voice: 3,part: 3 })
+            }
+        }
+    }
+    let cycle = std.f64.floor(std.num.max(0.0,beat_at(t,t.until))/length)
+    while timestamp(t,cycle*length)<through && (s.setup.loop_on || cycle==0.0) {
+        for strike in s.score {
+            let beat = cycle*length+strike.pulse.to_f64()/840.0
+            if timestamp(t,beat)<through { timed(t,cycle*length,strike,mut batch) }
+        }
+        cycle += 1.0
+    }
+    batch
+}

@@ -1,0 +1,154 @@
+namespace changes
+
+pub fn color_class(degree: u64) -> str {
+    match degree { 1 => "root", 3 => "third", 5 => "fifth", 7 => "seventh", _ => "extension" }
+}
+
+pub fn visible_frets(s: State) -> (u64,u64) {
+    let n = s.setup.neck
+    let capacity = if s.width<540 { 8u64 } else if s.width<800 { 12u64 } else if s.width<988 { 17u64 } else { 25u64 }
+    if n.hi-n.lo<capacity { return (n.lo,n.hi) }
+    let center = if !s.path.is_empty() { s.path[s.index].fret } else { n.lo }
+    let start = if center<n.lo+capacity { n.lo } else { std.num.min(n.hi-capacity+1,center-capacity/2) }
+    (start,start+capacity-1)
+}
+
+pub fn role_at(ch: Chord, pc: u64) -> str {
+    if tone_at(ch.tones,pc) is .Some(t) { return interval_name(t) }
+    "outside chord"
+}
+
+pub fn key_degree(scale_notes: [Tone], midi: u64) -> str {
+    if tone_at(scale_notes,midi) is .Some(d) { return degree_name(d) }
+    "chromatic"
+}
+
+pub fn detail(s: State, p: Position, scale_notes: [Tone]) -> str {
+    let ch = s.chart.segments[s.index].chord
+    let pitch = key_spelling(p.midi,tonic(s.setup.key),scale_notes)
+    if tone_at(ch.tones,p.midi) is .Some(t) { pitch = t.pitch }
+    let location = if s.setup.neck.capo==0 { "fret ${p.fret}" } else { "fret ${p.fret} · physical ${p.fret+s.setup.neck.capo}" }
+    let part = "${scientific(pitch,p.midi)} · string ${p.string}, $location · ${frequency_text(p.midi,s.setup.reference)}"
+    let next = s.chart.segments[following(s)].chord
+    "$part · ${role_at(ch,p.midi)} · key ${key_degree(scale_notes,p.midi)} · ${symbol(next)} → ${role_at(next,p.midi)}"
+}
+
+priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], selected: bool) {
+    let a = s.setup
+    let ch = s.chart.segments[s.index].chord
+    let tone = tone_at(ch.tones,pos.midi)
+    let next = tone_at(s.chart.segments[following(s)].chord.tones,pos.midi)
+    let target = !s.path.is_empty() && s.path[s.index]==pos
+    let enabled = on_string(a.neck.strings,pos.string)
+    let preview = a.preview && next.is_some()
+    let show = !s.hidden && a.labels!=5 && enabled
+    let tip = detail(s,pos,keys)
+    v.button { v =>
+        v.class("cell s${pos.string}${active(selected)}")
+        v.attr("data-string","${pos.string}")
+        v.attr("data-fret","${pos.fret}")
+        v.aria_label(if show && target { "Target · $tip" } else { tip.clone() })
+        v.attr("data-detail",tip)
+        v.attr("tabindex",if target || (s.path.is_empty() && pos.string==1 && pos.fret==a.neck.lo) { "0" } else { "-1" })
+        v.on_click(.Select(pos.string,pos.fret))
+        if show && (tone.is_some() || preview) {
+            let style = "marker"
+            let label = ""
+            if tone is .Some(t) {
+                style.push(" ${color_class(t.degree)}")
+                if t.degree!=3 && t.degree!=7 && !target { style.push(" secondary") }
+                label = match a.labels {
+                    0 => spelled(t.pitch),
+                    1 => degree_name(t),
+                    2 => if tone_at(keys,pos.midi) is .Some(k) { degree_name(k) } else { "•" },
+                    3 => "${spelled(t.pitch)} ${degree_name(t)}", _ => ""
+                }
+            } else if next is .Some(t) {
+                style.push(" ghost ${color_class(t.degree)}")
+                if a.labels<4 { label = spelled(t.pitch) }
+            }
+            if target { style.push(" target") }
+            if preview && tone.is_some() { style.push(" common") }
+            if a.labels==3 { style.push(" pair") }
+            span(mut v,style,label)
+        } else if pos.fret==0 {
+            span(mut v,"open-note",spelled(key_spelling(pos.midi,tonic(a.key),keys)))
+        }
+    }
+}
+
+pub fn legend(mut v: web.View<Msg>, s: State) {
+    v.div { v =>
+        v.class("legend")
+        span(mut v,"root","Root")
+        span(mut v,"third","3rd")
+        span(mut v,"fifth","5th")
+        span(mut v,"seventh","7th")
+        let extensions = false
+        for t in s.chart.segments[s.index].chord.tones { if color_class(t.degree)=="extension" { extensions = true } }
+        if extensions { span(mut v,"extension","Other") }
+        span(mut v,"aim","Target")
+    }
+}
+
+pub fn fretboard(s: State, mut v: web.View<Msg>) {
+    let n = s.setup.neck
+    let (low,high) = visible_frets(s)
+    let keys = scale(tonic(s.setup.key),if s.setup.minor { 1 } else { 0 })
+    let opens = tuning(n)
+    v.section { v =>
+        v.class("fretboard")
+        v.aria_label("Guitar fretboard")
+        v.div { v =>
+            v.class("board-tools")
+            v.div { v =>
+                v.class("tools")
+                select(mut v,7,"labels","Note labels",["Notes","Intervals","Key degrees","Note + interval","Markers","Hidden"],s.setup.labels)
+                button(mut v,"soft","range","$low–$high","Fret range",.Open(2))
+                button(mut v,"soft","layers","Layers","Fretboard layers",.Open(3))
+                button(mut v,"subtle eyes${active(s.hidden)}",if s.hidden { "blind" } else { "eye" },"",if s.hidden { "Show notes" } else { "Hide notes" },.Toggle(3))
+            }
+            legend(mut v,s)
+        }
+        v.div { v =>
+            v.class(if n.left { "neck lefty" } else { "neck" })
+            if low>0 {
+                v.div { v =>
+                    v.class("strings")
+                    for string in 1..=6 { span(mut v,"string",spelled(key_spelling(opens[6-string]+n.capo,tonic(s.setup.key),keys))) }
+                }
+            }
+            for fret in low..=high {
+                let weight = if n.proportional { std.f64.exp2((0.0-fret.to_f64())/12.0) } else { 1.0 }
+                let col_style = "flex-grow: $weight"
+                v.div { v =>
+                    v.class(if fret==0 { "column open" } else { "column" })
+                    if fret!=0 { v.style_attr(col_style) }
+                    let physical = (fret+n.capo)%12
+                    if fret!=0 {
+                        if physical==0 { span(mut v,"dot upper",""); span(mut v,"dot lower","") }
+                        if physical==3 || physical==5 || physical==7 || physical==9 { span(mut v,"dot","") }
+                    }
+                    for string in 1..=6 {
+                        let p = position(opens,n.capo,string,fret)
+                        marker(mut v,s,p,keys,s.picked==.Some(p))
+                    }
+                    span(mut v,"fret-num",if fret==0 { "0" } else { "$fret" })
+                }
+            }
+        }
+        v.div { v =>
+            v.class("under-neck")
+            if s.picked is .Some(pos) { span(mut v,"readout",detail(s,pos,keys)) }
+            else {
+                v.span { v =>
+                    v.class("tuning-note")
+                    icon(mut v,"music")
+                    v.text("${TUNING_NAMES[n.tuning]} tuning · ${n.frets} frets")
+                    if n.capo>0 { v.text(" · Capo ${n.capo}") }
+                }
+            }
+            button(mut v,"plain","",if s.first!=0 || s.last+1!=s.chart.segments.len() { "Selected loop" } else { "Loop section" },"Loop section",.Open(4))
+        }
+    }
+}
