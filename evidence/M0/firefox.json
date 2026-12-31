@@ -1,0 +1,21 @@
+{
+  "version": "162.0.1",
+  "type": "application/wasm",
+  "imports": [],
+  "exports": [
+    "memory",
+    "__wasm_call_ctors",
+    "blood_alloc",
+    "blood_free",
+    "__blood_last_trap_ptr",
+    "bw_close",
+    "bw_event",
+    "bw_flush",
+    "bw_mount",
+    "bw_notify",
+    "bw_open",
+    "bw_root"
+  ],
+  "peak": 0.04193933308124542,
+  "errors": []
+}

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Run with scripts/env.sh sourced. Save counts with diagnostics, no environment dump."""
+import sys,os,time,json,subprocess,datetime,pathlib,re,shutil,gzip
+start=time.monotonic()
+dist=pathlib.Path('dist')
+flags=sys.argv[1:]
+if flags[:1]==['build']:
+ flags=['build','changes.root','-o','.tools/studio.wasm','--emit','cdylib','--target','wasm32-unknown-unknown','--opt','z']+flags[1:]
+task=subprocess.run(['blood',*flags],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+duration=time.monotonic()-start
+output=task.stdout.decode(errors='replace').replace(os.getcwd(),'ROOT').replace(str(pathlib.Path.home()),'HOME')
+print(output.rstrip())
+info=dict(utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),phase=pathlib.Path('evidence/phase').read_text().strip(),args=flags,seconds=round(duration,3),exit=task.returncode)
+if task.returncode:
+ info['diagnostic']=output[:320]
+if flags[0]=='build' and not task.returncode:
+ dist.mkdir(exist_ok=True)
+ shutil.copytree('public',dist,dirs_exist_ok=True)
+ shutil.copyfile('.tools/web/js/blood-dom.min.js',dist/'blood-dom.js')
+ shutil.copyfile('.tools/web/LICENSE',dist/'BLOOD-WEB-LICENSE.txt')
+ shutil.copyfile('.tools/studio.wasm',dist/'studio.wasm')
+ sizes=lambda p: (p.stat().st_size,len(gzip.compress(p.read_bytes(),9)))
+ info['wasm']=sizes(dist/'studio.wasm')
+ info['total']=[sum(v) for v in zip(*(sizes(p) for p in dist.rglob('*') if p.is_file()))]
+ print(info)
+with open('evidence/builds.jsonl','a') as f: print(json.dumps(info),file=f)
+sys.exit(task.returncode)

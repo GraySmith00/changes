@@ -1,0 +1,5 @@
+Running 3 tests using 3 workers
+  ✓  3 [webkit] › tests/probe.spec.js:4:1 › pointer chord, touch pitch and audio loop (4.4s)
+  ✓  1 [chromium] › tests/probe.spec.js:4:1 › pointer chord, touch pitch and audio loop (4.9s)
+  ✓  2 [firefox] › tests/probe.spec.js:4:1 › pointer chord, touch pitch and audio loop (4.7s)
+  3 passed (6.9s)

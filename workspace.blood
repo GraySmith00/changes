@@ -1,0 +1,4 @@
+Workspace {
+    members: [".tools/web/pkg/web", "app"]
+    default: ["app"]
+}

@@ -1,0 +1,9 @@
+Package {
+    name: "changes"
+    src: "."
+    entry: "changes.root"
+    deps: [Dep { name: "web", caps: [] }]
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bw_*"] }
+}

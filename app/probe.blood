@@ -1,0 +1,69 @@
+namespace changes
+
+@derive(Copy, Eq, Show)
+pub enum Msg { Change, Pick(u64), Play, Host(u32, u32) }
+
+pub struct State {
+    pub chord: u64 = 0
+    pub playing: bool = false
+    pub selected: u64 = 65
+}
+
+pub fn initial(_raw: str) -> State { State {} }
+
+priv fn notes(chord: u64) -> [u64; 4] {
+    let steps = if chord == 0 { [0u64,3,7,10] } else { [0u64,4,7,10] }
+    let root_note: u64 = if chord == 0 { 50 } else { 55 }
+    for i in 0..4 { steps[i] += root_note }
+    steps
+}
+
+priv fn name(m: u64) -> str {
+    let labels = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"]
+    labels[m % 12].clone()
+}
+
+priv fn hz(m: u64) -> f64 { 440.0 * std.f64.exp2((m.to_f64() - 69.0) / 12.0) }
+
+pub fn on(mut s: State, msg: Msg, _raw: str, mut c: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Change => s.chord = 1 - s.chord,
+        .Pick(m) => { s.selected = m; c.port("app","note ${hz(m)}") },
+        .Play => {
+            s.playing = !s.playing
+            if s.playing {
+                let pitches: Vec<f64> = []
+                for i in 0..2 {
+                    for m in notes((s.chord+i)%2) { pitches.push(hz(m)) }
+                }
+                c.port("app","loop ${s.chord} ${std.json.encode(pitches)}")
+            } else { c.port("app","stop") }
+        },
+        .Host(_, i) => s.chord = i.to_u64() % 2
+    }
+    true
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.h1 { v => v.text(if s.chord == 0 { "Dm7" } else { "G7" }) }
+        let group = notes(s.chord)
+        v.p { v => for n in group { v.text("${name(n)} ") } }
+        v.button { v => v.text("Change"); v.on_click(.Change) }
+        v.button { v => v.text(if s.playing { "Stop" } else { "Play" }); v.on_click(.Play) }
+        let tuning = [64u64,59,55,50,45,40]
+        for open_pitch in tuning {
+            v.div { v =>
+                for f in 0..9 {
+                    let m = open_pitch + f
+                    v.button { v =>
+                        for n in group { if n%12 == m%12 { v.class("tone") } }
+                        v.text(name(m))
+                        v.on_click(.Pick(m))
+                    }
+                }
+            }
+        }
+        v.el("output") { v => v.text("${name(s.selected)} · ${hz(s.selected)} Hz") }
+    }
+}

@@ -1,0 +1,2 @@
+{"time": "2026-12-31T00:49:08.401692+00:00", "phase": "baseline", "usage": {"input_tokens": 76317, "cached_input_tokens": 57644, "output_tokens": 735, "reasoning_output_tokens": 27, "total_tokens": 77052}}
+{"time": "2026-12-31T00:54:51.882411+00:00", "phase": "M0", "usage": {"input_tokens": 3231679, "cached_input_tokens": 3133351, "output_tokens": 11270, "reasoning_output_tokens": 898, "total_tokens": 3242949}}

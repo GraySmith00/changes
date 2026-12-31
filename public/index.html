@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Changes • Blood web probe</title>
+<style>
+body{background:#101113;color:#f1f2f4;font:20px system-ui;max-width:720px;margin:4% auto;text-align:center}
+button{font:inherit;width:10.8%;height:48px;background:#212429;color:#ddd;border:1px solid #46494d}
+#app>div>button{background:#c6f36b;color:#111;width:35%;margin:0 0 20px}
+.tone{background:#f2c66d;color:#111}
+output{display:block;margin-top:20px}
+</style>
+<main id="app"></main>
+<script type="module">
+import {mountWasm} from './blood-dom.js'
+let ctx, out, epoch, next, seq, frame, loopIndex
+const root = document.querySelector('main')
+function sound(hz,time) {
+ const osc = ctx.createOscillator(), g = ctx.createGain()
+ osc.frequency.value=hz
+ g.gain.setValueAtTime(0,time)
+ g.gain.linearRampToValueAtTime(.05,time+.008)
+ g.gain.exponentialRampToValueAtTime(.0001,time+.71)
+ osc.connect(g).connect(out)
+ osc.start(time); osc.stop(time+.75)
+}
+function paint() {
+ let pos=(Math.floor((ctx.currentTime-epoch)/1.5)+next)%2
+ if(pos!==loopIndex && ctx.currentTime>=epoch) { ui.notify(90,pos,''); loopIndex=pos }
+ frame=requestAnimationFrame(paint)
+}
+root.addEventListener('bw-port', e=>{
+ if(!ctx) { ctx=new AudioContext();out=ctx.createGain();out.connect(ctx.destination) }
+ ctx.resume()
+ const [op,param,list]=e.detail.split(' ')
+ if(op==='note') return sound(+param,ctx.currentTime)
+ cancelAnimationFrame(frame);clearInterval(seq);out.disconnect();out=ctx.createGain();out.connect(ctx.destination)
+ if(op==='stop') return
+ const notes=JSON.parse(list)
+ epoch=ctx.currentTime+.035;next=+param;loopIndex=-1
+ let i=0
+ function ahead(){
+  while(epoch+i*1.5<ctx.currentTime+1) {
+   notes.slice((i%2)*4,(i%2)*4+4).forEach(n=>sound(n,epoch+i*1.5))
+   i++
+  }
+ }
+ ahead();seq=setInterval(ahead,100);paint()
+})
+const ui=await mountWasm('./studio.wasm',root)
+</script></html>
