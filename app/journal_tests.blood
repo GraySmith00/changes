@@ -1,0 +1,50 @@
+namespace changes
+
+test "active sessions use playback time and separate confidence from evidence" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    let days = Vec.filled(28u64,20261231u64)
+    local_message(mut s,0u32,std.json.encode(days),mut c)
+    play(mut s,mut c)
+    launch(mut s,1.0)
+    let _ = frame(mut s,2.5,mut c)
+    checkpoint(mut s,mut c)
+    assert s.journal.log.entries.is_empty()
+    let _ = frame(mut s,6.055,mut c)
+    silence(mut s,.Paused,mut c)
+    assert s.journal.log.entries.len()==1
+    let r = s.journal.log.entries[0].clone()
+    assert r.ms>=2009 && r.ms<=2011
+    assert r.rating==0 && r.hits==0 && r.misses==0
+    let _ = frame(mut s,90.0,mut c)
+    record_session(mut s,3)
+    assert s.journal.log.entries[0].ms==r.ms
+    assert s.journal.log.entries[0].rating==3
+    assert s.journal.log.entries[0].transition=="Dm7 → G7"
+    change_key(mut s,2,mut c)
+    record_session(mut s,1)
+    assert s.journal.log.entries.len()==2
+    assert s.journal.log.entries[1].ms==0
+    assert valid_history(s.journal.log)
+}
+
+test "backup format, calendar dates and migration of unwrapped setup" {
+    assert civil(20000229)
+    assert !civil(21000229)
+    assert !civil(20261500)
+    assert !civil(20260431)
+    let a = Setup { bpm: 144 }
+    let s = initial(std.json.encode(a))
+    assert s.setup.bpm==144
+    let d = document(s)
+    d.first = 1
+    d.last = 2
+    let saved = initial(std.json.encode(d))
+    assert saved.first==1 && saved.last==2 && saved.index==1
+    assert !initial("garbage").notice.is_empty()
+    let backup = Backup { v: 1, personal: d.clone(), charts: [d.clone()], history: s.journal.log.clone() }
+    assert read_backup(std.json.encode(backup)).is_some()
+    backup.charts[0].last = 9
+    assert read_backup(std.json.encode(backup)).is_none()
+    assert read_backup("{}").is_none()
+}

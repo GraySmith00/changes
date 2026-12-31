@@ -1,0 +1,451 @@
+{
+  "browser": "162.0.1",
+  "events": [
+    {
+      "names": [
+        "changes:/guitar/:382be0773aaf88dc0e6d"
+      ],
+      "urls": [
+        "/guitar/audio.js",
+        "/guitar/browser.js",
+        "/guitar/files.js",
+        "/guitar/blood-dom.js",
+        "/guitar/icon-180.png",
+        "/guitar/icon-192.png",
+        "/guitar/icon-512.png",
+        "/guitar/index.html",
+        "/guitar/install.js",
+        "/guitar/local.js",
+        "/guitar/manifest.webmanifest",
+        "/guitar/mark.svg",
+        "/guitar/studio.css",
+        "/guitar/tick.js",
+        "/guitar/studio.wasm"
+      ],
+      "manifest": {
+        "name": "Changes · Guitar studio",
+        "short_name": "Changes",
+        "description": "Practice hearing chord changes and connecting nearby notes on guitar.",
+        "id": "./",
+        "start_url": "./",
+        "scope": "./",
+        "display": "standalone",
+        "background_color": "#101113",
+        "theme_color": "#101113",
+        "categories": [
+          "music",
+          "education"
+        ],
+        "icons": [
+          {
+            "src": "./icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+          },
+          {
+            "src": "./icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+          }
+        ]
+      },
+      "mime": "application/wasm"
+    },
+    "Offline restart, saved completion, switch exercise, unlock, deep link, refresh and return to personal setup",
+    "Partial deploy rejected, previous cache still usable",
+    "Update offered after Stop, new shell loaded, old cache retired, history and setup preserved"
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "file": "index.html",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "studio.css",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "browser.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "blood-dom.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "files.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "local.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "install.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "audio.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "studio.wasm",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "tick.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "icon-180.png",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "mark.svg",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "sw.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "audio.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "blood-dom.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "icon-192.png",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "browser.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "files.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "icon-180.png",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "index.html",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "local.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "manifest.webmanifest",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "icon-512.png",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "studio.css",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "studio.wasm",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "tick.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "mark.svg",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "install.js",
+      "version": 1,
+      "connected": true
+    },
+    {
+      "file": "sw.js",
+      "version": 1,
+      "connected": false
+    },
+    {
+      "file": "sw.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "audio.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "browser.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "blood-dom.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "icon-180.png",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "index.html",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "files.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "manifest.webmanifest",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "mark.svg",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "local.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "icon-192.png",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "studio.css",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "studio.wasm",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "tick.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "icon-512.png",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "install.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "sw.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "audio.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "blood-dom.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "browser.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "files.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "icon-180.png",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "icon-192.png",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "icon-512.png",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "index.html",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "install.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "local.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "manifest.webmanifest",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "mark.svg",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "studio.css",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "studio.wasm",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "tick.js",
+      "version": 2,
+      "connected": true
+    },
+    {
+      "file": "sw.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "audio.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "blood-dom.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "browser.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "files.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "index.html",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "icon-180.png",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "icon-192.png",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "icon-512.png",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "install.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "manifest.webmanifest",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "local.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "studio.css",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "studio.wasm",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "mark.svg",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "tick.js",
+      "version": 3,
+      "connected": true
+    },
+    {
+      "file": "sw.js",
+      "version": 3,
+      "connected": true
+    }
+  ]
+}

@@ -20,7 +20,7 @@ export function download(body,name){
   a.click()
   setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-export function openFile(notify,kind,limit){
+export function openFile(notify,kind,limit,id=0){
   const input=document.createElement('input')
   input.type='file'
   input.accept='application/json,.json'
@@ -28,7 +28,7 @@ export function openFile(notify,kind,limit){
     const file=input.files[0]
     if(!file) return
     if(file.size>limit) return notify(7,0,'File exceeds the size limit.')
-    try { notify(kind,0,await file.text()) }
+    try { notify(kind,id,await file.text()) }
     catch { notify(7,0,'Cannot read this file.') }
   }
   input.click()

@@ -1,0 +1,130 @@
+namespace changes
+
+// A typed symbol is a scratch chord until the player explicitly makes a
+// one-chord exercise. Stepping through a chart returns to the live chord.
+pub fn inspect_chord(s: State) -> Option<Chord> {
+    if s.scratch.trim().is_empty() { return .Some(s.chart.segments[s.index].chord.clone()) }
+    parse_chord(s.scratch.trim())
+}
+
+pub fn explorer_sound(s: State, degree: u64, mut c: web.Cmds<Msg>) {
+    let .Some(ch) = inspect_chord(s) else { return }
+    let notes: Vec<Sound> = []
+    let tones = voicing(ch,[])
+    if degree>0 && degree<=ch.tones.len() {
+        tones = [60+ch.tones[degree-1].pitch.pc]
+    } else {
+        let bass = ch.bass ?? ch.root
+        tones.push(36+bass.pc)
+    }
+    for midi in tones {
+        notes.push(Sound { t: 0.0,d: 1.6,hz: frequency(midi,s.setup.reference),v: 0.85,voice: 0,part: 5 })
+    }
+    send_levels(s,mut c)
+    c.port("app","preview ${std.json.encode(notes)}")
+}
+
+pub fn show_scale(mut s: State, mut c: web.Cmds<Msg>) {
+    let .Some(ch) = inspect_chord(s) else { return }
+    if !s.scratch.trim().is_empty() {
+        let a = s.setup.clone()
+        a.preset = "custom"
+        a.name = "${symbol(ch)} study"
+        a.text = "| ${symbol(ch)} |"
+        a.study = Study { layer: 6 }
+        a.line = 3
+        s.book.opened = 1000
+        replace_chart(mut s,move a,0,0,mut c)
+    } else {
+        s.setup.study.layer = 6
+        s.setup.study.assist = 0
+        s.reveal = true
+        s.hidden = false
+        s.panel = 0
+    }
+    s.setup.labels = 0
+    persist(s,mut c)
+}
+
+pub fn explorer(s: State, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("stack adjacent")
+        button(mut v,"soft","back","${symbol(s.chart.segments[preceding(s)].chord)}","Explore previous chord",.Previous)
+        button(mut v,"soft","right","${symbol(s.chart.segments[following(s)].chord)}","Explore next chord",.Next)
+    }
+    v.label { v =>
+        v.text("Explore another chord")
+        v.input { v =>
+            v.class("wide")
+            v.attr("placeholder","Try A7♭9 or C/E")
+            v.attr("maxlength","48")
+            v.attr("name","scratch")
+            v.value_prop(s.scratch)
+            v.on_input(.Field(46))
+        }
+    }
+    let .Some(ch) = inspect_chord(s) else {
+        v.p { v => v.text("Check “${s.scratch}”. Enter one symbol such as G7, Bø7 or Fmaj9.") }
+        return
+    }
+    let key = tonic(s.setup.key)
+    let next = s.chart.segments[following(s)].chord
+    let sid = chord_scale(ch)
+    let tones = scale(ch.root,sid)
+    v.div { v =>
+        v.class("row audition")
+        span(mut v,"big-symbol",symbol(ch))
+        button(mut v,"soft","volume","Listen","Listen to chord",.Listen(0))
+    }
+    let mode = if s.setup.minor { "minor" } else { "major" }
+    v.h3 { v => v.text("${spelled(ch.root)} ${QUALITIES[ch.quality]} · ${roman(ch,key)}") }
+    v.p { v => v.text("${spelled(key)} $mode · ${analysis(ch,key,s.setup.minor)}") }
+    for i in 0..ch.tones.len() {
+        let t = ch.tones[i]
+        v.button { v =>
+            v.class("row tone-row ${color_class(t.degree)}")
+            v.on_click(.Listen(i+1))
+            v.aria_label("Listen to ${spelled(t.pitch)}, ${interval_name(t)}")
+            span(mut v,"degree-badge",degree_name(t))
+            v.strong { v => v.text(spelled(t.pitch)) }
+            v.text(interval_name(t))
+            icon(mut v,"volume")
+        }
+    }
+    if ch.quality==23 {
+        v.p { v => v.class("hint"); v.text("Alt allows several choices. This voicing uses ♭9 and ♭13 with no natural fifth.") }
+    } else if ch.tones.len()>=5 {
+        v.p { v => v.class("hint"); v.text("The full formula is shown. The accompaniment leaves out the fifth and, on a thirteenth chord, the eleventh.") }
+    }
+    v.h3 { v => v.text("Into ${symbol(next)}") }
+    v.p { v => v.text("Shared tones · ${common_names(ch,next)}. ${if dominant(ch) && (ch.root.pc+5)%12==next.root.pc { "Try lowering the seventh to the next third." } else { "Listen for a note you can hold." }}") }
+    v.h3 { v => v.text("Scale suggestion · ${spelled(ch.root)} ${SCALES[sid]}") }
+    span(mut v,"example",tone_names(tones))
+    let tensions: Vec<str> = []
+    for t in tones {
+        if tone_at(ch.tones,t.pitch.pc).is_none() && (t.degree==2 || t.degree==4 || t.degree==6) {
+            let ext = Tone { degree: t.degree+7,semitones: t.semitones+12,pitch: t.pitch }
+            tensions.push("${spelled(t.pitch)} (${degree_name(ext)})")
+        }
+    }
+    if !tensions.is_empty() {
+        v.p { v => v.text("Color to try · ${std.text.join(tensions,", ")}. Let your ear decide which notes to sustain.") }
+    }
+    if s.scratch.trim().is_empty() {
+        button(mut v,"primary","range","Show chord scales on neck","",.ShowScale)
+    } else {
+        v.p { v => v.class("hint"); v.text("Starting a one-chord exercise replaces the current chart in the studio.") }
+        button(mut v,"primary","range","Start one-chord exercise","",.ShowScale)
+    }
+}
+
+pub fn menu(s: State, mut v: web.View<Msg>) {
+    button(mut v,"row","studio","Studio","",.Open(0))
+    button(mut v,"row","book","Exercises","",.Open(5))
+    button(mut v,"row","list","Progressions","",.Open(10))
+    button(mut v,"row","compass","Explorer","",.Open(14))
+    button(mut v,"row","progress","Progress","",.Open(15))
+    button(mut v,"row","check","Reflect","",.Open(7))
+    button(mut v,"row","settings","Settings","",.Open(16))
+    if s.book.shared { button(mut v,"row","restart","Return to my setup","",.Book(.Personal)) }
+}

@@ -30,7 +30,7 @@ pub struct Study {
 pub fn valid_study(x: Study) -> bool {
     x.roles<=255 && x.motion<3 && x.leap<=107 && x.pitch_weight<=100 && x.fret_weight<=100 &&
     x.cross_weight<=100 && x.shift_weight<=100 && x.guide_weight<=100 && x.resolve_weight<=100 &&
-    x.common_weight<=100 && x.level<=12 && x.assist<=6 && x.fade<=99 && x.layer<=5 &&
+    x.common_weight<=100 && x.level<=12 && x.assist<=6 && x.fade<=99 && x.layer<=6 &&
     x.scale<SCALES.len() && x.seed<2147483647
 }
 

@@ -35,3 +35,9 @@
 - `scripts/b test --engine native app/ && scripts/b build && EVIDENCE=evidence/M4 npx playwright test && sh scripts/clean.sh` passed. 21 native and 25 browser passes, three opt-in profiles and two duplicate layout projects skipped by design. Byte-identical static directory. See evidence/M4.
 - Added catalog, library, repertoire, ensemble, mixer, browser file I/O, share validation and their tests. Extended transport for tempo ramps. Library delete recovery lasts through this browser session.
 - Next M5, fix 320 px deck clipping, flesh out Explorer, Progress and Settings, touch and keys, add local data and PWA upgrade tests. No open M4 test failures.
+
+## M5 passed
+
+- `scripts/b check --all-errors && sh scripts/clean.sh` passed, 23 native checks and matching clean output. `EVIDENCE=evidence/M5 npx playwright test` passed 46 browser checks. Five intentional project/profile skips. See evidence/M5 for calendar and explorer, touch renderings, offline upgrade logs and DevTools trace.
+- Added journal, progress, explorer, local storage adapter, shortcuts, scoped manifest, worker and build-time digest generator. Touch tests on Chrome, Firefox and WebKit. No physical tablet or OS installation. Device-level Safari audio is open. Earlier unversioned setup migrates on save. Deliberately broken Wasm rejected during upgrade, then complete upgrade verified.
+- Next M6. Integrate opt-in pitch input via synthetic fixtures, verify finite transport, sound, CPU, memory and ten-minute drift. Complete docs, static bundle and preview. Use real input only with user authorization.

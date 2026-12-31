@@ -4,7 +4,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
     let a = s.setup
     let n = a.neck
     let title = match s.panel {
-        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", 10 => "Progressions", 11 => "Preview", 12 => "Share exercise", 13 => "Mixer", _ => "Playback"
+        1 => "Edit chart", 2 => "Fretboard settings", 3 => "Practice layers", 5 => "Exercises", 6 => "Lesson plan", 7 => "Reflect", 8 => "Voice leading", 9 => "Scoring weights", 10 => "Progressions", 11 => "Preview", 12 => "Share exercise", 13 => "Mixer", 14 => "Explorer", 15 => "Progress", 16 => "Settings", 17 => "Menu", 18 => "Reset local data", 19 => "Restore backup", 20 => "Keyboard shortcuts", _ => "Playback"
     }
     v.div { v =>
         v.class("scrim")
@@ -12,6 +12,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
     }
     v.aside { v =>
         v.class("drawer")
+        v.attr("data-panel","${s.panel}")
         v.attr("role","dialog")
         v.attr("aria-modal","true")
         v.aria_label(title)
@@ -59,7 +60,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
                 labeled(mut v,15,"Assistance",HINTS,a.study.assist)
                 row_number(mut v,16,"Fade after loops · 0 off",a.study.fade,0,99)
                 v.h3 { v => v.text("On the neck") }
-                labeled(mut v,17,"Context",["Chord tones","Key scale","Pentatonic","Chromatic","Triad","Arpeggio"],a.study.layer)
+                labeled(mut v,17,"Context",["Chord tones","Key scale","Pentatonic","Chromatic","Triad","Arpeggio","Chord scales"],a.study.layer)
                 if a.study.layer==1 { labeled(mut v,18,"Scale",SCALES,a.study.scale) }
                 switcher(mut v,"Voice-leading line",a.study.arrows,.Toggle(10))
                 switcher(mut v,"Highlight common tones",a.study.common,.Toggle(11))
@@ -77,6 +78,12 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
             8 => constraints(s,mut v),
             9 => weights(a.study,mut v),
             13 => mixer(s,mut v),
+            14 => explorer(s,mut v),
+            15 => progress(s,mut v),
+            16 => settings(s,mut v),
+            17 => menu(s,mut v),
+            18 | 19 => confirm_local(s,mut v),
+            20 => shortcuts(mut v),
             _ => playback(s,mut v)
         }
     }

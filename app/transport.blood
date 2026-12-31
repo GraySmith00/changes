@@ -64,6 +64,7 @@ pub fn launch(mut s: State, now: f64) {
 }
 
 pub fn silence(mut s: State, phase: Phase, mut c: web.Cmds<Msg>) {
+    checkpoint(mut s,mut c)
     s.clock.generation += 1
     s.clock.waiting = false
     s.clock.phase = phase
@@ -79,6 +80,7 @@ pub fn silence(mut s: State, phase: Phase, mut c: web.Cmds<Msg>) {
 
 pub fn play(mut s: State, mut c: web.Cmds<Msg>) {
     if running(s.clock) { return }
+    if s.clock.phase==.Stopped { split_session(mut s) }
     let count = (s.setup.count*beats(s.setup.meter)).to_f64()
     let offset = if s.clock.phase!=.Stopped { s.clock.shown } else if s.index==s.first { 0.0-count } else { start_offset(s) }
     begin(mut s,offset,mut c)
@@ -90,6 +92,7 @@ pub fn seek(mut s: State, index: u64, mut c: web.Cmds<Msg>) {
         s.first = 0
         s.last = s.chart.segments.len()-1
         refresh(mut s)
+        persist(s,mut c)
     }
     s.index = index
     s.clock.shown = start_offset(s)
@@ -156,6 +159,10 @@ pub fn frame(mut s: State, now: f64, mut c: web.Cmds<Msg>) -> bool {
     let elapsed = now-std.num.max(timestamp(s.clock,0.0),s.clock.previous)
     if elapsed>0.0 { s.clock.active += elapsed }
     s.clock.previous = now
+    if seconds!=s.clock.active.to_u64() {
+        record_session(mut s,0)
+        if s.journal.accounted>=s.journal.written+5000 { save_history(mut s,mut c) }
+    }
     s.clock.loops = completed.to_u64()
     if s.clock.loops>loops && s.setup.band.ramp>0 {
         tempo(mut s,s.setup.bpm+s.setup.band.ramp,mut c)

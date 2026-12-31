@@ -1,0 +1,207 @@
+namespace changes
+
+pub fn display_day(day: u64) -> str {
+    let months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+    "${months[day/100%100-1]} ${day%100}, ${day/10000}"
+}
+
+priv fn calendar(s: State, mut v: web.View<Msg>) {
+    if s.journal.days.len()!=28 { return }
+    let labels = ["Su","Mo","Tu","We","Th","Fr","Sa"]
+    v.div { v =>
+        v.class("calendar")
+        for i in 0..7 { span(mut v,"dow",labels[(s.journal.weekday+i)%7]) }
+        for i in 0..28 {
+            let date = s.journal.days[i]
+            let ms = 0u64
+            let rating = false
+            for entry in s.journal.log.entries {
+                if entry.day==date { ms+=entry.ms; rating = rating || entry.rating>0 }
+            }
+            let info = if ms>0 { mmss(ms/1000) } else if rating { "Reflection" } else { "—" }
+            let today = if i==27 { " today" } else { "" }
+            v.div { v =>
+                v.class("date${active(ms>0 || rating)}$today")
+                v.attr("title","${display_day(date)} · $info")
+                v.attr("role","img")
+                v.aria_label("${display_day(date)} · $info")
+                v.text("${date%100}")
+                if ms>0 { v.small { v => v.text(if ms<60000 { "<1m" } else { "${ms/60000}m" }) } }
+                else if rating { v.small { v => v.text("✓") } }
+            }
+        }
+    }
+}
+
+pub fn progress(s: State, mut v: web.View<Msg>) {
+    let log = s.journal.log.entries
+    if log.is_empty() {
+        v.h3 { v => v.text("Your first session") }
+        v.p { v => v.text("Press Play and practice through a change. Active time starts after the count-in. Use Reflect to record how it felt.") }
+        button(mut v,"primary","studio","Back to the studio","",.Open(0))
+        button(mut v,"row","book","Browse exercises","",.Open(5))
+        button(mut v,"row","settings","Manage local data","",.Open(16))
+        return
+    }
+    let elapsed = 0u64
+    let hits = 0u64
+    let misses = 0u64
+    let excluded = 0u64
+    let sessions = 0u64
+    let keys = [0u64; 12]
+    let tempo_by_lesson = [0u64; 12]
+    let confident = [false; 12]
+    let assessments = 0u64
+    for run in log {
+        elapsed+=run.ms
+        hits+=run.hits
+        misses+=run.misses
+        excluded+=run.excluded
+        if run.rating>0 { assessments+=1 }
+        if run.ms>0 {
+            sessions+=1
+            keys[run.key]+=1
+            if run.level>0 { tempo_by_lesson[run.level-1] = run.bpm }
+        }
+        if run.level>0 && run.rating==3 { confident[run.level-1] = true }
+    }
+    v.div { v =>
+        v.class("totals")
+        v.div { v => v.strong { v => v.text(mmss(elapsed/1000)) }; v.small { v => v.text("Active time") } }
+        v.div { v => v.strong { v => v.text("$sessions") }; v.small { v => v.text("Sessions") } }
+        v.div { v => v.strong { v => v.text("$assessments") }; v.small { v => v.text("Self-ratings") } }
+    }
+    v.h3 { v => v.text("Last four weeks") }
+    calendar(s,mut v)
+    v.p { v => v.class("hint"); v.text("Minutes of active playback. A check alone means a reflection without playback.") }
+    v.h3 { v => v.text("Keys practiced") }
+    v.div { v =>
+        v.class("key-map")
+        for i in 0..12 {
+            let name = spelled(tonic(i))
+            v.span { v =>
+                v.class(active(keys[i]>0))
+                v.attr("title","$name · ${keys[i]} sessions")
+                v.aria_label("$name · ${keys[i]} sessions")
+                v.text(name)
+            }
+        }
+    }
+    v.h3 { v => v.text("Transitions to revisit") }
+    let found = 0u64
+    let seen: Vec<str> = []
+    for j in 0..log.len() {
+        let record = log[log.len()-j-1]
+        if record.rating==0 || record.transition.is_empty() { continue }
+        let duplicate = false
+        for pair in seen { if pair==record.transition { duplicate = true; break } }
+        if duplicate { continue }
+        seen.push(record.transition.clone())
+        if record.rating==3 { continue }
+        v.div { v =>
+            v.class("row history-row")
+            v.strong { v => v.text(record.transition) }
+            v.small { v => v.text(if record.rating==1 { "Still working" } else { "With hints" }) }
+        }
+        found+=1
+        if found>=5 { break }
+    }
+    if found==0 { v.p { v => v.text("Use Reflect to flag a tricky change. A confident rating clears that transition.") } }
+    v.h3 { v => v.text("Measured targets") }
+    if hits+misses+excluded==0 { v.p { v => v.text("No measured attempts. Your own ratings are separate.") } }
+    else { v.p { v => v.text("$hits / ${hits+misses} eligible changes · $excluded excluded. Experimental, single notes only.") } }
+    v.h3 { v => v.text("Concepts · last practice tempo") }
+    v.p { v => v.class("hint"); v.text("A check means you marked the exercise complete. Tempo alone never completes a drill.") }
+    for i in 0..12 {
+        let bpm = tempo_by_lesson[i]
+        v.button { v =>
+            v.class("row history-row")
+            v.on_click(.Lesson(i+1))
+            span(mut v,"index",two(i+1))
+            span(mut v,"",LESSONS[i].name)
+            if confident[i] { icon(mut v,"check"); span(mut v,"sr-only","Self-reported complete") }
+            v.small { v => v.text(if bpm>0 { "$bpm BPM" } else { "—" }) }
+        }
+    }
+    v.h3 { v => v.text("Practice log") }
+    let high = log.len()-s.journal.page*10
+    for j in 0..std.num.min(high,10u64) {
+        let run = log[high-j-1]
+        let rating = match run.rating { 1=>" · Still working",2=>" · With hints",3=>" · Confident",_=>"" }
+        v.div { v =>
+            v.class("history-detail")
+            v.strong { v => v.text(run.name) }
+            v.small { v => v.text("${display_day(run.day)} · ${spelled(tonic(run.key))} · ${run.bpm} BPM · ${mmss(run.ms/1000)}") }
+            v.small { v => v.text("${HINTS[run.aid]}$rating") }
+        }
+    }
+    v.div { v =>
+        v.class("stack")
+        if s.journal.page>0 { button(mut v,"plain","back","Newer","",.Local(.Newer)) }
+        if high>10 { button(mut v,"plain","right","Older","",.Local(.Older)) }
+    }
+    button(mut v,"row","settings","Manage local data","",.Open(16))
+}
+
+pub fn settings(s: State, mut v: web.View<Msg>) {
+    button(mut v,"row","range","Fretboard settings","",.Open(2))
+    button(mut v,"row","layers","Practice layers","",.Open(3))
+    button(mut v,"row","target","Voice leading","",.Open(8))
+    button(mut v,"row","metro","Playback","",.Open(4))
+    button(mut v,"row","mixer","Mixer","",.Open(13))
+    button(mut v,"row","menu","Keyboard shortcuts","",.Open(20))
+    v.h3 { v => v.text("Offline practice") }
+    let status = match s.journal.offline {
+        1 => "Ready offline on this device. Keep site data to practice without a connection.",
+        2 => "Offline storage is unavailable. Use a secure connection and allow site data.",
+        _ => "Preparing the offline copy. Keep this tab open until it’s ready."
+    }
+    v.p { v => v.class("offline-status"); v.text(status) }
+    if s.journal.update {
+        if running(s.clock) { v.p { v => v.text("An update is ready. Stop playback to apply it.") } }
+        else { button(mut v,"primary","restart","Update and reload","",.Local(.Update)) }
+    }
+    if s.journal.install==1 { button(mut v,"row","plus","Install Changes","",.Local(.Install)) }
+    else if s.journal.install==2 { v.p { v => v.class("hint"); v.text("Running as an installed app.") } }
+    else {
+        v.p { v => v.class("hint"); v.text("Use your browser’s Install option if available. In Safari on iPad, choose Share → Add to Home Screen. You can also keep practicing in this tab.") }
+    }
+    v.h3 { v => v.text("Local data") }
+    if s.book.shared {
+        v.p { v => v.text("This exercise is temporary. Return to your setup to manage backups and resets.") }
+        button(mut v,"row","restart","Return to my setup","",.Book(.Personal))
+        return
+    }
+    v.p { v => v.text(if s.journal.storage { "A backup includes your setup, saved charts and practice log. It never includes audio." } else { "Storage is blocked or full. Export a backup before closing this tab." }) }
+    button(mut v,"row","share","Export backup","",.Local(.Export))
+    if s.journal.storage {
+        button(mut v,"row","list","Import backup","",.Local(.Import))
+        button(mut v,"row danger","restart","Reset local data","",.Open(18))
+    }
+}
+
+pub fn confirm_local(s: State, mut v: web.View<Msg>) {
+    if s.panel==18 {
+        v.p { v => v.text("Erase your setup, saved charts and all practice history on this device? This cannot be undone.") }
+        button(mut v,"row","share","Export backup","",.Local(.Export))
+        button(mut v,"primary danger","","Erase Changes data","",.Local(.Clear))
+    } else if s.journal.pending is .Some(backup) {
+        v.p { v => v.text("Replace the setup, charts and history on this device with ${backup.charts.len()} charts and ${backup.history.entries.len()} practice entries?") }
+        button(mut v,"primary","check","Replace local data","",.Local(.Confirm))
+    }
+    button(mut v,"row","back","Cancel","",.Open(16))
+}
+
+pub fn shortcuts(mut v: web.View<Msg>) {
+    let keys = ["Space","Enter","←  →","↑  ↓","M","L","T","F","H","N","V","Esc"]
+    let actions = ["Play / pause","Restart","Previous / next chord","Tempo up / down","Metronome","Loop","Tap tempo","Focus view","Hide notes","Next chord preview","Voice-leading line","Close or exit focus"]
+    button(mut v,"plain","back","Settings","",.Open(16))
+    v.p { v => v.text("Tab to the fretboard. Use the arrows to move and Enter to audition a note. Press Escape to return to studio shortcuts.") }
+    for i in 0..keys.len() {
+        v.div { v =>
+            v.class("row")
+            v.text(actions[i])
+            v.el("kbd") { v => v.text(keys[i]) }
+        }
+    }
+}

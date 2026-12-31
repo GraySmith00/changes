@@ -94,6 +94,8 @@ pub const MODES: [str; 4] = ["Guide line 1","Guide line 2","Nearest chord tone",
 
 pub fn start_lesson(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     if id==0 || id>12 { return }
+    checkpoint(mut s,mut c)
+    split_session(mut s)
     let lesson = LESSONS[id-1]
     let chart = parse_chart(lesson.text,0)
     s.first = 0
@@ -143,6 +145,11 @@ pub fn visible_answer(s: State) -> bool {
 
 pub fn practice_cue(s: State) -> str {
     if s.path.is_empty() { return s.reason.clone() }
+    if assistance(s)==4 && visible_answer(s) {
+        let i = following(s)
+        let p = s.path[i]
+        return "Next, aim for ${target_name(s,i)} on string ${p.string}, fret ${p.fret}."
+    }
     if assistance(s)==3 && s.setup.study.roles==2 { return "Roots are landmarks. Find the third above each one." }
     if s.setup.study.level>0 && s.setup.study.level!=4 && !s.reveal {
         return LESSONS[s.setup.study.level-1].task.clone()

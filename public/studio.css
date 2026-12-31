@@ -60,7 +60,7 @@ svg.icon{display:block;width:18px;height:18px;flex:none}
 .chord-info{gap:clamp(18px,2.2vw,48px);min-width:0}
 .chord{font-size:clamp(68px,6.25vw,108px);line-height:1.03;letter-spacing:-.065em;font-weight:620;flex:none;margin-left:-.04em}
 .chord.long{font-size:clamp(36px,4vw,72px)}
-.formula{display:grid;align-content:center;gap:15px}
+.formula{display:grid;align-content:center;gap:15px;text-align:left;white-space:normal;font:inherit;border-radius:5px}
 .chord-name{gap:10px;color:#e5e7ec;font-size:clamp(16px,1.3vw,22px);font-weight:500;letter-spacing:-.25px}
 .roman{display:inline-flex;align-items:center;padding:3px 7px;font-size:13px;background:var(--control);color:#bcc3cc;border-radius:5px;letter-spacing:.1px}
 .tones{gap:clamp(10px,1.3vw,22px);flex-wrap:wrap}
@@ -92,9 +92,8 @@ svg.icon{display:block;width:18px;height:18px;flex:none}
 .active .measure{color:var(--lime)}
 .bar.outside{opacity:.55}
 .ticks{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:flex-end;pointer-events:none}
-.tick{flex:1 1 1px;border-left:1px solid #3b4047;height:7px}
+.tick{position:absolute;bottom:0;border-left:1px solid #3b4047;height:7px}
 .tick.beat{height:14px;border-color:#575e66}
-.tick:first-child{border:none}
 .active .tick{border-color:#c6f36b66}
 .head{position:absolute;left:var(--pos);top:0;bottom:0;width:2px;background:var(--lime);pointer-events:none}
 .head:before{content:"";position:absolute;top:0;border:6px solid transparent;border-top:8px solid var(--lime);left:-5px}
@@ -410,4 +409,151 @@ button.row:hover{color:var(--lime)}
 .channel input[type=range]{appearance:auto;accent-color:var(--lime);width:100%;padding:0;height:40px;cursor:pointer}
 .channel .value{font-size:13px;color:var(--quiet);text-align:right}
 @media(max-width:396px){.channel{grid-template-columns:34px 1fr 29% 25px;gap:6px;font-size:13px}.tempo .unit{font-size:9px}}
+
+
+/* Practice log and harmonic inspector */
+.menu-button{display:none}
+.update-ready,.offline-ready,.history-row .i-check{color:var(--lime)}
+.sr-only{position:absolute;overflow:hidden;clip-path:inset(50%);height:1px;width:1px;white-space:nowrap}
+.drawer{scroll-padding-top:85px;scroll-padding-bottom:28px;overflow-wrap:anywhere}
+.drawer .row .choice,.drawer .row select{max-width:65%}
+.drawer .row .choice select{max-width:100%}
+.drawer .row>select{border:1px solid var(--line);border-radius:8px;padding:9px;background:var(--bg)}
+.drawer .row .icon:first-child{color:var(--quiet)}
+.drawer .danger,.drawer .danger .icon{color:var(--root)}
+.drawer .primary.danger{background:var(--root);color:var(--bg)}
+.totals{display:flex;justify-content:space-between;gap:10px}
+.totals strong,.totals small,.history-detail small{display:block}
+.totals strong{font-size:clamp(22px,3.5vw,30px);letter-spacing:-1px;color:var(--lime);font-weight:580}
+.totals small,.history-detail small,.history-row small,.history-row .index{font-size:13px;color:var(--quiet);margin-top:5px}
+.calendar,.key-map{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.calendar .dow{font-size:12px;color:var(--quiet);padding:4px 0}
+.calendar .date,.key-map span{display:grid;place-content:center;font-size:14px;height:43px;background:var(--control);color:var(--quiet);border-radius:6px}
+.calendar .date small{font-size:10px;margin-top:1px}
+.calendar .date.active,.key-map .active{background:#c6f36b1a;color:var(--lime);font-weight:630}
+.calendar .today{box-shadow:inset 0 0 0 1px var(--lime)}
+.key-map{grid-template-columns:repeat(6,minmax(0,1fr))}
+.key-map span{height:35px}
+.history-row{justify-content:flex-start}
+.history-row small{white-space:nowrap;margin-left:auto}
+.history-detail{padding:14px 0;border-bottom:1px solid var(--line)}
+.history-detail strong,.history-row strong{font-weight:550}
+.big-symbol{font-size:39px;font-weight:620;letter-spacing:-1.8px}
+.tone-row{justify-content:flex-start;color:var(--quiet);font-size:14px}
+.tone-row strong{width:45px;font-size:17px;color:var(--text)}
+.tone-row .icon{margin-left:auto}
+.degree-badge{display:grid;place-items:center;min-width:32px;min-height:32px;border-radius:50%;background:var(--tint);color:var(--bg);font-weight:660}
+.stack.adjacent{justify-content:space-between;margin:0 0 20px}
+.drawer kbd{background:var(--control);font:600 13px ui-monospace,monospace;color:var(--lime);padding:5px 8px;border-radius:5px;border:1px solid #393e43}
+.drawer input,.drawer select,.drawer textarea{font-size:16px}
+@media(max-width:1100px){
+  .brand{margin-right:25px}
+  .nav-wrap nav{gap:14px}
+  .nav-item{gap:6px;font-size:13px}
+  .utilities{gap:6px}
+  .nav-item .icon{width:16px}
+}
+@media(max-width:945px){
+  .nav-wrap nav .icon{display:none}
+  .brand{margin-right:18px;font-size:20px;gap:5px}
+  .utilities .soft{padding-inline:11px}
+}
+@media(max-width:845px){
+  .nav-wrap nav{display:none}
+  .menu-button{display:flex}
+}
+@media(min-width:761px) and (max-width:975px){
+  .harmony{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .formula{min-width:0}
+  .coach-head .route .icon{display:none}
+  .up-next strong{font-size:19px}
+  .chord{font-size:clamp(42px,5.6vw,53px)}
+  .coach-head .route{gap:9px}
+  .chord-name{font-size:14px}
+}
+@media(max-width:760px){
+  .deck{grid-template-columns:minmax(0,1fr) auto auto}
+  .player{grid-area:1/1/2/4;justify-self:end}
+  .position{position:relative;z-index:1;pointer-events:none;width:max-content}
+  .tempo{width:fit-content}
+  .update-ready span,.toolbar .mode{display:none}
+  .brand{margin-right:auto}
+  .formula{min-width:0}
+  .chord-name{flex-wrap:wrap}
+  .chord-info{min-height:52px}
+  .up-next{min-width:fit-content}
+  .up-next strong{font-size:clamp(18px,5.1vw,21px)}
+  .route .icon{display:none}
+  .route{gap:9px}
+  .drawer input[type=range]{min-width:0}
+  .bar{min-width:max(25%,70px)}
+  .nav-wrap .utilities .subtle,.utilities .soft{min-width:38px}
+  .plain.personal{flex:none}
+  .bar .symbol{letter-spacing:-.5px}
+  .choice.key{max-width:110px}
+}
+@media(max-width:359px){
+  .nav-wrap .utilities{gap:1px}
+  .toolbar{gap:5px}
+  .player{gap:0}
+  .player .subtle{min-width:36px}
+  .player .play-btn{width:44px;height:44px}
+  .extras{gap:0}
+  .extras .subtle{min-width:36px;padding:0 8px}
+  .tempo .subtle{min-width:31px;padding:0 4px}
+  .chord-info{min-height:39px}
+  .harmony .tones{gap:9px}
+  .deck .choice select{padding-left:0}
+  .meter .icon{right:6px}
+  .history-row{font-size:13px;gap:7px}
+}
+@media(pointer:coarse){
+  .nav-wrap .subtle,.utilities .soft,.drawer .stack button,.drawer .soft,.player .subtle,.extras .subtle,.choice select{min-height:44px}
+  .segment button{min-height:36px}
+  .demo,.tools .soft,.tools .subtle{min-height:40px}
+}
+@media(max-height:710px) and (max-width:760px){.segment button{min-height:29px}}
+
+
+/* Dense chord names yield secondary information before the neck or controls. */
+.chord-info.rich,.long-next{gap:clamp(12px,1.35vw,20px)}
+.chord-info .formula{min-width:0;grid-template-columns:minmax(0,1fr)}
+.chord-name{overflow-wrap:anywhere}
+.chord-info.rich .tones,.long-next .tones{gap:6px 10px}
+.chord-info.rich .tones>div{font-size:16px}
+.chord-info.rich .chord-name{font-size:16px}
+.chord-info.long-next .up-next .icon{display:none}
+.chord-info.long-next .up-next strong{font-size:clamp(17px,1.7vw,26px)}
+@media(max-width:1180px){
+  .chord-info.rich .degree,.chord-info.rich .roman,.long-next .degree{display:none}
+  .chord-info.rich .chord-name{font-size:14px}
+}
+@media(min-width:761px) and (max-width:975px),(max-width:510px){
+  .chord-info.rich .formula{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  .chord-info.rich .chord{font-size:clamp(28px,8vw,37px)}
+  .chord-info.long-next .roman{display:none}
+}
+@media(max-width:510px){
+  .long-next .chord-name{font-size:12px}
+  .long-next .tones>div{font-size:12px}
+  .long-next .tones{gap:6px}
+  .long-next .chord{font-size:clamp(30px,10vw,42px)}
+  .chord-info.long-next .up-next strong{font-size:16px}
+  .legend{gap:3vw}
+}
+@media(max-width:370px){
+  .chord-info.long-next .formula{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+  .legend{gap:2.5vw}
+}
+
+.previous-name{display:block;color:var(--quiet);font-size:12px;min-height:20px;margin-top:6px;font-weight:500}
+.previous-name:hover,.formula:hover .chord-name{color:var(--lime)}
+.dimmed{background-color:#0a0a0d33}
+.short-memory{display:none}
+@media(max-width:1150px){.previous-name{display:none}}
+@media(max-width:760px),(max-height:754px){
+  .short-memory{display:inline-flex;font-size:13px}
+  .coach-head:has(.short-memory) .route{display:none}
+}
+@media(max-width:360px){.short-memory{font-size:12px}}
 

@@ -174,6 +174,15 @@ export function audioHost(notify) {
       case 'mix': mix=JSON.parse(args);rack?.mix(mix);break
       case 'audio': for(const e of JSON.parse(args)) rack.schedule(e);break
       case 'cut': rack?.cancel(+args);break
+      case 'preview':
+        try {
+          const chord=JSON.parse(args)
+          unlock().then(()=>{
+            const time=ctx.currentTime+.01
+            for(const e of chord) rack.schedule({...e,t:time+e.t})
+          }).catch(()=>notify(7,0,'Tap Listen to retry audio.'))
+        } catch {notify(7,0,'Audio could not start. Tap Listen to retry.')}
+        break
       case 'note':
         try {
           unlock().then(()=>rack.schedule({t:ctx.currentTime,d:.95,hz:+args,v:1,voice:2,part:5}))

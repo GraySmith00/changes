@@ -44,7 +44,7 @@ test "all qualities survive inverse transposition and slash bass spelling" {
 }
 
 test "all scales have unique ascending degrees in each key" {
-    let count = [7u64,7,7,7,5,5,6,7,7,7,7,7,7,6,8,8]
+    let count = [7u64,7,7,7,5,5,6,7,7,7,7,7,7,6,8,8,7,7]
     for pc in 0..12 {
         for id in 0..SCALES.len() {
             let notes = scale(tonic(pc),id)

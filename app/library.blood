@@ -23,6 +23,8 @@ pub fn validated(raw: str) -> Option<Document> {
 pub fn replace_chart(mut s: State, move a: Setup, first: u64, last: u64, mut c: web.Cmds<Msg>) {
     let chart = parse_chart(a.text,a.meter)
     if !chart.error.is_empty() { s.notice = chart.error; return }
+    checkpoint(mut s,mut c)
+    split_session(mut s)
     s.full_tempo = 0
     s.setup = move a
     s.chart = move chart

@@ -1,13 +1,15 @@
 import {mountWasm} from './blood-dom.js'
 import {hydrateCharts,chartIO,copyLink} from './files.js'
+import {hydrateLocal,dataIO} from './local.js'
+import {installation,registerOffline} from './install.js'
 import {audioHost} from './audio.js'
 
 const root=document.getElementById('app')
 const tooltip=document.getElementById('tooltip')
 const notify=(...args)=>ui.notify(...args)
 const sound=audioHost(notify)
-let ui, saved='', storage=true, prior, dialog, bar
-try { saved=localStorage.getItem('changes.setup')||'' }
+let ui, saved='', storage=true, prior, dialog, panelId, bar
+try { saved=localStorage.getItem('changes.setup')||'';if(saved.length>32768) saved='?' }
 catch { storage=false }
 
 root.addEventListener('bw-port',({detail})=>{
@@ -18,21 +20,9 @@ root.addEventListener('bw-port',({detail})=>{
     case 'frame': $('.head')?.style.setProperty('--pos',arg+'%');break
     case 'book':case 'download':case 'import':case 'link':case 'personal':
       chartIO(op,arg,notify);break
-    case 'rating': {
-      try {
-        const recent=JSON.parse(localStorage.getItem('changes.reflections')||'[]')
-        const [level,key,rating]=arg.split(' ').map(Number)
-        recent.push({level,key,rating,time:Date.now()})
-        localStorage.setItem('changes.reflections',JSON.stringify(recent.slice(-1000)))
-      } catch {notify(7,0,'Reflection could not be saved. Check local storage.')}
-      break
-    }
-    case 'save':
-      if(storage) {
-        try {localStorage.setItem('changes.setup',arg)}
-        catch {storage=false;notify(7,0,'Storage unavailable. Changes will last for this session.')}
-      }
-      break
+    case 'update':case 'install': installation(op,notify);break
+    case 'save':case 'history':case 'backup':case 'restore':case 'reset':case 'replace':
+      dataIO(op,arg,notify);break
     case 'tap': notify(6,Math.round(performance.now()),'');break
     default: sound(op,arg)
   }
@@ -43,13 +33,15 @@ const $=s=>root.querySelector(s)
 const click=label=>$('[aria-label="'+label+'"]')?.click()
 function afterPatch(){
   const panel=$('.drawer')
-  if(panel!==dialog){
-    if(panel) {
-      prior=document.activeElement
+  if(panel!==dialog || panel?.dataset.panel!==panelId){
+    if(panel && !dialog) prior=document.activeElement
+    for(const el of root.querySelectorAll('.mast,.workspace,.transport')) el.inert=!!panel
+    if(panel){
+      panel.scrollTop=0
       panel.querySelector('button')?.focus({preventScroll:true})
     } else if(prior?.isConnected) prior.focus({preventScroll:true})
-    for(const el of root.querySelectorAll('.mast,.workspace,.transport')) el.inert=!!panel
     dialog=panel
+    panelId=panel?.dataset.panel
     tooltip.hidden=true
   }
   const next=$('.bar.active')
@@ -67,7 +59,17 @@ document.addEventListener('keydown',event=>{
   if(k==='Escape'){
     if(dialog) click('Close')
     else if($('.focused')) click('Focus view')
+    else t.blur?.()
     tooltip.hidden=true
+    return
+  }
+  if(dialog && k==='Tab') {
+    const items=dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea,select')
+    const first=items[0],last=items[items.length-1]
+    if(!dialog.contains(t) || event.shiftKey&&t===first || !event.shiftKey&&t===last) {
+      event.preventDefault()
+      ;(event.shiftKey?last:first)?.focus()
+    }
     return
   }
   if(dialog || t.closest('input,select,textarea,[contenteditable="true"]')) return
@@ -113,12 +115,14 @@ addEventListener('resize',()=>{clearTip();notify(5,innerWidth,'')})
 try {
   ui=await mountWasm('./studio.wasm',root,{state:saved,initialOutCap:262144})
   const observer=new MutationObserver(afterPatch)
-  observer.observe(root,{childList:true,attributes:true,subtree:true,attributeFilter:['class']})
+  observer.observe(root,{childList:true,attributes:true,subtree:true,attributeFilter:['class','data-panel']})
   notify(5,innerWidth,'')
   hydrateCharts(notify)
-  if(!storage) notify(7,0,'Local storage is unavailable. You can still practice.')
+  hydrateLocal(notify)
+  if(!storage) notify(15,3,'')
   afterPatch()
   performance.mark('changes-ready')
+  registerOffline(notify)
 } catch(error){
   root.textContent='Changes could not load. Reload with a connection to try again.'
   console.error(error)

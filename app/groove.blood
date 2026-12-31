@@ -213,7 +213,8 @@ pub fn playback(s: State, mut v: web.View<Msg>) {
         button(mut v,"soft","mixer","Mixer","",.Open(13))
         button(mut v,"soft${active(s.full_tempo>0)}","",if s.full_tempo>0 { "Restore tempo" } else { "Half speed" },"",.Toggle(51))
     }
-    v.p { v => v.text("${a.bpm} BPM · one beat is a ${meter_unit(a.meter)}. Tempo edits start on the next beat.") }
+    button(mut v,"row","timer","Tap tempo · ${a.bpm} BPM","Tap a beat",.Tap)
+    v.p { v => v.text("${mmss(s.clock.active.to_u64())} active · one beat is a ${meter_unit(a.meter)}. Tempo edits start on the next beat.") }
     row_number(mut v,54,"BPM increase per loop",a.band.ramp,0,20)
     labeled(mut v,3,"Count-in",["Off","1 bar","2 bars"],a.count)
     switcher(mut v,"Metronome",a.click,.Toggle(1))

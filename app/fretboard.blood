@@ -7,6 +7,10 @@ pub fn color_class(degree: u64) -> str {
 pub fn visible_frets(s: State) -> (u64,u64) {
     let n = s.setup.neck
     let capacity = if s.width<540 { 8u64 } else if s.width<800 { 12u64 } else if s.width<988 { 17u64 } else { 25u64 }
+    if n.proportional {
+        let dense = if s.width<540 { 7u64 } else if s.width<800 { 11u64 } else if s.width<1150 { 16u64 } else if s.width<1580 { 19u64 } else { 24u64 }
+        capacity = std.num.min(capacity,dense)
+    }
     if n.hi-n.lo<capacity { return (n.lo,n.hi) }
     let center = if !s.path.is_empty() { s.path[s.index].fret } else { n.lo }
     let start = if center<n.lo+capacity { n.lo } else { std.num.min(n.hi-capacity+1,center-capacity/2) }
@@ -41,10 +45,10 @@ priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], sele
     let next = tone_at(s.chart.segments[following(s)].chord.tones,pos.midi)
     let target_index = if aid==4 { following(s) } else { s.index }
     let target = visible_answer(s) && !s.path.is_empty() && s.path[target_index]==pos
-    let enabled = on_string(a.neck.strings,pos.string)
+    let enabled = on_string(a.neck.strings,pos.string) && shape_ok(a,pos)
     let preview = aid==0 && a.preview && next.is_some()
     let show = aid<5 && (aid!=4 || visible_answer(s)) && a.labels!=5 && enabled
-    let tip = if aid>=5 { "String ${pos.string}, fret ${pos.fret}" } else { detail(s,pos,keys) }
+    let tip = if aid>=5 || a.labels==5 { "String ${pos.string}, fret ${pos.fret}" } else { detail(s,pos,keys) }
     if aid==4 { tone = next }
     if tone is .Some(t) {
         if (aid==2 && t.degree!=3 && t.degree!=7) || (aid==3 && t.degree!=1) ||
@@ -53,12 +57,12 @@ priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], sele
         }
     }
     v.button { v =>
-        v.class("cell s${pos.string}${active(selected)}")
+        v.class("cell s${pos.string}${active(selected)}${if enabled { "" } else { " dimmed" }}")
         v.attr("data-string","${pos.string}")
         v.attr("data-fret","${pos.fret}")
         v.aria_label(if show && target { "Target · $tip" } else { tip.clone() })
         v.attr("data-detail",tip)
-        v.attr("tabindex",if target || (s.path.is_empty() && pos.string==1 && pos.fret==a.neck.lo) { "0" } else { "-1" })
+        v.attr("tabindex",if target || ((!visible_answer(s) || s.path.is_empty()) && pos.string==1 && pos.fret==a.neck.lo) { "0" } else { "-1" })
         v.on_click(.Select(pos.string,pos.fret))
         if show && (tone.is_some() || preview) {
             let style = "marker"
@@ -80,7 +84,7 @@ priv fn marker(mut v: web.View<Msg>, s: State, pos: Position, keys: [Tone], sele
             if aid==0 && (a.preview || a.study.common) && tone.is_some() && next.is_some() { style.push(" common") }
             if a.labels==3 { style.push(" pair") }
             span(mut v,style,label)
-        } else if show && aid==0 && a.study.layer>=1 && a.study.layer<=3 &&
+        } else if show && aid==0 && ((a.study.layer>=1 && a.study.layer<=3) || a.study.layer==6) &&
             (a.study.layer==3 || tone_at(keys,pos.midi).is_some()) {
             let name = spelled(key_spelling(pos.midi,tonic(a.key),keys))
             span(mut v,"marker context",if a.labels>=4 { "" } else { name })
@@ -110,10 +114,11 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
     let a = s.setup
     let sid = match a.study.layer {
         1 => a.study.scale,
+        6 => chord_scale(s.chart.segments[s.index].chord),
         2 => if a.minor { 5u64 } else { 4u64 },
         _ => if a.minor { 1u64 } else { 0u64 }
     }
-    let key = if a.preset=="movingfive" { s.chart.segments[s.index].chord.root } else { tonic(s.setup.key) }
+    let key = if a.preset=="movingfive" || a.study.layer==6 { s.chart.segments[s.index].chord.root } else { tonic(s.setup.key) }
     let keys = scale(key,sid)
     let opens = tuning(n)
     v.section { v =>
@@ -171,7 +176,7 @@ pub fn fretboard(s: State, mut v: web.View<Msg>) {
                     if n.capo>0 { v.text(" · Capo ${n.capo}") }
                 }
             }
-            if s.clock.loops>=2 && !s.hidden && !faded(s) {
+            if s.clock.loops>=2 && visible_answer(s) && !s.hidden && !s.reveal {
                 button(mut v,"plain memory","blind","Try it from memory","",.Toggle(18))
             }
             button(mut v,"plain","",if s.first!=0 || s.last+1!=s.chart.segments.len() { "Selected loop" } else { "Loop section" },"Loop section",.Open(4))

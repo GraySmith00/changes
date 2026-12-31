@@ -1,0 +1,201 @@
+namespace changes
+
+// Active milliseconds are derived solely from the transport. The host supplies
+// the 28 local calendar dates ending today, including daylight-saving changes.
+@derive(std.Json,Eq,Show)
+pub struct Session {
+    pub day: u64
+    pub ms: u64
+    pub name: str
+    pub level: u64
+    pub key: u64
+    pub bpm: u64
+    pub aid: u64
+    pub rating: u64
+    pub transition: str
+    pub hits: u64 = 0
+    pub misses: u64 = 0
+    pub excluded: u64 = 0
+}
+
+@derive(std.Json,Eq,Show)
+pub struct History {
+    pub v: u64
+    pub entries: Vec<Session> = []
+}
+
+@derive(std.Json)
+pub struct Backup {
+    pub v: u64
+    pub personal: Document
+    pub charts: Vec<Document>
+    pub history: History
+}
+
+pub struct Journal {
+    pub log: History = History { v: 1 }
+    pub days: Vec<u64> = []
+    pub weekday: u64 = 0
+    pub open: bool = false
+    pub accounted: u64 = 0
+    pub written: u64 = 0
+    pub flagged: u64 = 0
+    pub pending: Option<Backup> = .None
+    pub storage: bool = true
+    pub offline: u64 = 0
+    pub install: u64 = 0
+    pub update: bool = false
+    pub page: u64 = 0
+}
+
+@derive(Copy,Eq,Show)
+pub enum LocalAction {
+    Export, Import, Confirm, Clear, Install, Update, Older, Newer
+}
+
+pub fn civil(day: u64) -> bool {
+    if day<19700101 || day>99991231 { return false }
+    let month = day/100%100
+    let year = day/10000
+    if month==0 || month>12 || day%100==0 { return false }
+    let leap = year%4==0 && (year%100!=0 || year%400==0)
+    let lengths = [31u64,28,31,30,31,30,31,31,30,31,30,31]
+    let top = if leap && month==2 { 29u64 } else { lengths[month-1] }
+    day%100<=top
+}
+
+pub fn valid_history(log: History) -> bool {
+    if log.v!=1 || log.entries.len()>4096 { return false }
+    for run in log.entries {
+        if !civil(run.day) || run.ms>604800000 || run.name.trim().is_empty() || run.name.len()>120 ||
+            run.level>12 || run.key>11 || run.bpm<30 || run.bpm>300 || run.aid>6 || run.rating>3 ||
+            run.transition.len()>128 || run.hits>10000000 || run.misses>10000000 || run.excluded>10000000 { return false }
+    }
+    true
+}
+
+pub fn read_backup(raw: str) -> Option<Backup> {
+    if raw.len()>4194304 { return .None }
+    let data = std.json.decode<Backup>(raw) ?? return .None
+    if data.v!=1 || !valid_history(data.history) || data.charts.len()>64 { return .None }
+    if validated(std.json.encode(data.personal)).is_none() { return .None }
+    for chart in data.charts { if validated(std.json.encode(chart)).is_none() { return .None } }
+    .Some(move data)
+}
+
+pub fn split_session(mut s: State) {
+    s.journal.open = false
+    s.rating = 0
+}
+
+pub fn record_session(mut s: State, rating: u64) {
+    let elapsed = (s.clock.active*1000.0).to_u64()
+    let prev = s.journal.accounted
+    if elapsed<=prev && rating==0 { return }
+    if s.journal.days.len()!=28 { return }
+    let day = s.journal.days[27]
+    let n = s.journal.log.entries.len()
+    if s.journal.open && n>0 {
+        let current = s.journal.log.entries[n-1]
+        if current.day!=day || current.key!=s.setup.key || current.name!=s.setup.name ||
+            current.level!=s.setup.study.level || current.ms>=604000000 { split_session(mut s) }
+    }
+    if !s.journal.open || n==0 {
+        if n>=4096 {
+            s.notice = "History full. Back up your data in Settings."
+            s.journal.accounted = elapsed
+            return
+        }
+        s.journal.log.entries.push(Session {
+            day, ms: 0, name: s.setup.name.clone(), level: s.setup.study.level, key: s.setup.key,
+            bpm: s.setup.bpm, aid: assistance(s), rating: 0, transition: ""
+        })
+        s.journal.open = true
+        s.journal.page = 0
+    }
+    let i = s.journal.log.entries.len()-1
+    if elapsed>prev { s.journal.log.entries[i].ms += elapsed-prev }
+    s.journal.accounted = elapsed
+    s.journal.log.entries[i].bpm = s.setup.bpm
+    s.journal.log.entries[i].aid = assistance(s)
+    if rating!=0 {
+        let from = std.num.clamp(s.journal.flagged,s.first,s.last)
+        let to = if from==s.last { s.first } else { from+1 }
+        let pair = "${symbol(s.chart.segments[from].chord)} → ${symbol(s.chart.segments[to].chord)}"
+        s.journal.log.entries[i].rating = rating
+        s.journal.log.entries[i].transition = move pair
+    }
+}
+
+pub fn save_history(mut s: State, mut c: web.Cmds<Msg>) {
+    s.journal.written = s.journal.accounted
+    if s.journal.storage { c.port("app","history ${std.json.encode(s.journal.log)}") }
+}
+
+pub fn checkpoint(mut s: State, mut c: web.Cmds<Msg>) {
+    record_session(mut s,0)
+    if s.journal.written!=s.journal.accounted { save_history(mut s,mut c) }
+}
+
+pub fn local_message(mut s: State, id: u32, raw: str, mut c: web.Cmds<Msg>) {
+    match id {
+        0 => {
+            let days = std.json.decode<Vec<u64>>(raw) ?? return
+            if days.len()!=28 { return }
+            for day in days { if !civil(day) { return } }
+            s.journal.days = move days
+        },
+        1 => {
+            let data = std.json.decode<History>(raw) ?? History { v: 0 }
+            if valid_history(data) { s.journal.log = move data }
+            else { s.notice = "History could not be read. Restore a valid backup in Settings." }
+        },
+        2 => {
+            let data = read_backup(raw)
+            if data.is_none() { s.notice = "Backup rejected. Use a valid Changes v1 backup. No data changed."; return }
+            s.journal.pending = move data
+            s.panel = 19
+        },
+        3 => {
+            s.journal.storage = false
+            s.notice = "Local storage unavailable. Practice still works. Export a backup before leaving."
+        },
+        4 => s.journal.weekday = (std.num.parse_u64(raw) ?? 0u64)%7,
+        5 => s.journal.offline = std.num.min(2u64,std.num.parse_u64(raw) ?? 0u64),
+        6 => s.journal.install = std.num.min(2u64,std.num.parse_u64(raw) ?? 0u64),
+        7 => s.journal.update = true,
+        8 => checkpoint(mut s,mut c),
+        _ => ()
+    }
+}
+
+pub fn local_action(mut s: State, action: LocalAction, mut c: web.Cmds<Msg>) {
+    match action {
+        .Export => {
+            checkpoint(mut s,mut c)
+            let backup = Backup { v: 1, personal: document(s), charts: s.book.saved.clone(), history: s.journal.log.clone() }
+            c.port("app","backup ${std.json.encode(backup)}")
+        },
+        .Import => c.port("app","restore"),
+        .Confirm => {
+            if s.journal.pending is .Some(data) {
+                let payload = std.json.encode(data)
+                silence(mut s,.Stopped,mut c)
+                c.port("app","replace $payload")
+            }
+        },
+        .Clear => {
+            if s.panel!=18 { return }
+            silence(mut s,.Stopped,mut c)
+            c.port("app","reset")
+        },
+        .Install => c.port("app","install"),
+        .Update => {
+            if running(s.clock) { s.notice = "Stop playback before updating."; return }
+            checkpoint(mut s,mut c)
+            c.port("app","update")
+        },
+        .Older => { if (s.journal.page+1)*10<s.journal.log.entries.len() { s.journal.page += 1 } },
+        .Newer => { if s.journal.page>0 { s.journal.page -= 1 } }
+    }
+}

@@ -1,0 +1,130 @@
+[
+  {
+    "width": 1024,
+    "chord": "Dm7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 1024,
+    "chord": "G7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 1024,
+    "chord": "Cmaj7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 1024,
+    "chord": "Cmaj7",
+    "neck": 391,
+    "target": 435,
+    "available": 51,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "Dm7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "G7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "Cmaj7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 768,
+    "chord": "Cmaj7",
+    "neck": 563,
+    "target": 618,
+    "available": 70,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "Dm7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "G7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "Cmaj7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 390,
+    "chord": "Cmaj7",
+    "neck": 449,
+    "target": 492,
+    "available": 38,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "Dm7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "G7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "Cmaj7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  },
+  {
+    "width": 320,
+    "chord": "Cmaj7",
+    "neck": 361,
+    "target": 396,
+    "available": 3,
+    "issues": []
+  }
+]

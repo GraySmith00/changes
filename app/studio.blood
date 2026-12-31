@@ -52,10 +52,14 @@ pub enum Msg {
     Lesson(u64)
     StartLesson
     Rate(u64)
+    Local(LocalAction)
+    Listen(u64)
+    ShowScale
 }
 
 pub struct State {
     pub setup: Setup
+    pub journal: Journal = Journal {}
     pub book: Library = Library {}
     pub chart: Chart
     pub path: Vec<Position> = []
@@ -75,6 +79,7 @@ pub struct State {
     pub first: u64 = 0
     pub last: u64 = 0
     pub panel: u64 = 0
+    pub scratch: str = ""
     pub draft: str = ""
     pub error: str = ""
     pub notice: str = ""
@@ -87,13 +92,26 @@ pub struct State {
 
 pub fn initial(raw: str) -> State {
     let a = Setup {}
-    if raw.len()>0 && raw.len()<=32768 {
-        let saved = std.json.decode<Setup>(raw) ?? Setup {}
-        if valid_setup(saved) { a = saved.clone() }
+    let first = 0u64
+    let last = 128u64
+    let notice = ""
+    if raw.len()>0 {
+        notice = "Saved setup could not be read. Using the default lesson. Restore a backup in Settings."
+        if validated(raw) is .Some(d) {
+            a = d.setup.clone()
+            first = d.first
+            last = d.last
+            notice = ""
+        } else if raw.len()<=32768 && raw.contains("\"text\"") && !raw.contains("\"v\"") {
+            // Pre-release settings were the unwrapped Setup, without loop bounds.
+            let old = std.json.decode<Setup>(raw) ?? Setup { bpm: 0 }
+            if valid_setup(old) { a = old.clone(); notice = "" }
+        }
     }
     let chart = parse_chart(a.text,a.meter)
-    let last = chart.segments.len()-1
-    let s = State { setup: move a, chart: move chart, last }
+    last = std.num.min(last,chart.segments.len()-1)
+    let s = State { setup: move a, chart: move chart, first, last, index: first, notice: move notice }
+    s.clock.beat = s.chart.segments[first].start/PPQ%beats(s.setup.meter)
     refresh(mut s)
     s
 }

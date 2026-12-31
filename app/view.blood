@@ -19,10 +19,14 @@ pub fn navigation(s: State, mut v: web.View<Msg>) {
                 button(mut v,"nav-item active","studio","Studio","Studio",.Open(0))
                 button(mut v,"nav-item","book","Exercises","Exercises",.Open(5))
                 button(mut v,"nav-item","list","Progressions","Progressions",.Open(10))
+                button(mut v,"nav-item","compass","Explorer","Explorer",.Open(14))
+                button(mut v,"nav-item","progress","Progress","Progress",.Open(15))
             }
             v.div { v =>
                 v.class("utilities")
-                button(mut v,"subtle","settings","","Settings",.Open(2))
+                if s.journal.update && !running(s.clock) { button(mut v,"plain update-ready","restart","Update","Update ready",.Open(16)) }
+                button(mut v,"subtle","settings","","Settings",.Open(16))
+                button(mut v,"subtle menu-button","menu","","Menu",.Open(17))
                 button(mut v,"soft","share","Share","Share",.Book(.Share))
             }
         }
@@ -66,14 +70,20 @@ priv fn harmony(s: State, mut v: web.View<Msg>) {
         v.class("harmony")
         v.aria_label("Harmony")
         v.div { v =>
-            v.class("chord-info")
             let sym = symbol(ch)
+            let rich = ascii_note(sym).len()>=6 || ch.tones.len()>5 || ch.quality==23
+            let long_next = ascii_note(symbol(next)).len()>=6
+            v.class("chord-info${if rich { " rich" } else { "" }}${if long_next { " long-next" } else { "" }}")
             v.h1 { v =>
-                v.class(if sym.len()>6 { "chord long" } else { "chord" })
+                v.attr("title","$sym · ${QUALITIES[ch.quality]} · ${tone_names(ch.tones)}")
+                v.class(if ascii_note(sym).len()>5 { "chord long" } else { "chord" })
                 v.text(sym)
             }
-            v.div { v =>
+            v.button { v =>
                 v.class("formula")
+                v.attr("title","Explore this chord")
+                v.aria_label("Explore $sym · ${QUALITIES[ch.quality]} · ${tone_names(ch.tones)}")
+                v.on_click(.Open(14))
                 v.div { v =>
                     v.class("chord-name")
                     v.text("${spelled(ch.root)} ${QUALITIES[ch.quality]}")
@@ -99,6 +109,8 @@ priv fn harmony(s: State, mut v: web.View<Msg>) {
                 v.div { v =>
                     span(mut v,"eyebrow","Next")
                     v.strong { v => v.text(symbol(next)) }
+                    let prev = symbol(s.chart.segments[preceding(s)].chord)
+                    button(mut v,"previous-name","","Prev · $prev","Previous was $prev",.Previous)
                 }
             }
         }
@@ -115,11 +127,15 @@ priv fn harmony(s: State, mut v: web.View<Msg>) {
                 if visible_answer(s) && !s.path.is_empty() {
                     v.div { v =>
                         v.class("route")
-                        for i in s.first..=std.num.min(s.first+3,s.last) {
-                            if i>s.first { icon(mut v,"arrow") }
+                        let block = s.first+(s.index-s.first)/4*4
+                        for i in block..=std.num.min(block+3,s.last) {
+                            if i>block { icon(mut v,"arrow") }
                             span(mut v,active(i==s.index),target_name(s,i))
                         }
                     }
+                }
+                if s.clock.loops>=2 && visible_answer(s) && !s.hidden && !s.reveal {
+                    button(mut v,"plain memory short-memory","","Try it from memory","",.Toggle(18))
                 }
                 if !visible_answer(s) || s.reveal {
                     button(mut v,"plain","",if s.reveal { "Hide answer" } else { "Reveal" },"Reveal answer",.Toggle(14))
@@ -127,6 +143,14 @@ priv fn harmony(s: State, mut v: web.View<Msg>) {
                 button(mut v,"demo${active(a.demo)}",if a.demo { "volume" } else { "mute" },"Demo",if a.demo { "Mute demonstration" } else { "Hear demonstration" },.Toggle(2))
             }
             v.p { v => v.id("cue"); v.text(practice_cue(s)) }
+            if visible_answer(s) && !s.path.is_empty() {
+                v.span { v =>
+                    v.class("sr-only")
+                    let step = if assistance(s)==4 { following(s) } else { s.index }
+                    let pos = s.path[step]
+                    v.text("Target ${target_name(s,step)} on string ${pos.string}, fret ${pos.fret}. ${explanation(s)}")
+                }
+            }
         }
     }
 }
@@ -134,6 +158,14 @@ priv fn harmony(s: State, mut v: web.View<Msg>) {
 pub fn timeline(s: State, mut v: web.View<Msg>) {
     let parts = s.chart.segments
     let size = beats(s.setup.meter)
+    // Every span gets the same pixels per beat. Scroll horizontally when
+    // a short split would be too narrow for its chord symbol.
+    let minimum = 0.0
+    for part in parts {
+        let glyphs = ascii_note(symbol(part.chord)).len().to_f64()
+        let px = if s.width<=760 { 18.0+glyphs*10.0 } else if s.width<1200 { 56.0+glyphs*15.0 } else { 66.0+glyphs*20.0 }
+        minimum = std.num.max(minimum,px*(size*PPQ).to_f64()/part.length.to_f64())
+    }
     v.section { v =>
         v.class("timeline")
         v.aria_label("Chord timeline")
@@ -142,7 +174,7 @@ pub fn timeline(s: State, mut v: web.View<Msg>) {
             let ch = symbol(p.chord)
             let current_chord = i==s.index
             let unit = p.length.to_f64()/(size*PPQ).to_f64()
-            let ratio = "flex-grow: $unit"
+            let ratio = "flex: 0 0 ${unit*100.0/s.chart.bars.to_f64()}%; min-width: ${minimum*unit}px"
             let outside = if i<s.first || i>s.last { " outside" } else { "" }
             v.button { v =>
                 v.class("bar${active(current_chord)}$outside")
@@ -155,9 +187,13 @@ pub fn timeline(s: State, mut v: web.View<Msg>) {
                 v.div { v =>
                     v.class("ticks")
                     let tick = PPQ/subdivisions(s.setup.meter)
-                    let n = p.start
+                    let n = (p.start/tick+1)*tick
                     while n<end_of(p) {
-                        span(mut v,if n%PPQ==0 { "tick beat" } else { "tick" },"")
+                        let at = "left: ${(n-p.start).to_f64()*100.0/p.length.to_f64()}%"
+                        v.span { v =>
+                            v.class(if n%PPQ==0 { "tick beat" } else { "tick" })
+                            v.style_attr(at)
+                        }
                         n += tick
                     }
                 }
