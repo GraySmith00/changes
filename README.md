@@ -1,8 +1,20 @@
 # Changes
 
-[Open the local studio](http://127.0.0.1:4173/) · [Start the four-bar exercise](http://127.0.0.1:4173/?v=1&p=major251&key=C&bpm=80&mode=guides&line=1) · [Watch both lines](evidence/M6/demo.mp4) · [Download the static build](release/changes-static.zip)
+[Watch both lines](evidence/M6/demo.mp4) · [Download the static build](https://raw.githubusercontent.com/GraySmith00/changes/main/release/changes-static.zip) · [Read the AI Ship Lab case study](AI-SHIP-LAB.md)
 
 Changes is a guitar practice studio written in Blood and compiled to WebAssembly. It starts in C major at 80 BPM, with a standard 22-fret guitar. Everything needed for manual practice runs locally. No login, installation or microphone is needed.
+
+## Run the studio
+
+The compiled app is included in `dist`. You only need Git and Python 3 to get started.
+
+```sh
+git clone https://github.com/GraySmith00/changes.git
+cd changes
+python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
+```
+
+Open [the local studio](http://127.0.0.1:4173/) or [the four-bar exercise](http://127.0.0.1:4173/?v=1&p=major251&key=C&bpm=80&mode=guides&line=1). If you already have the repository, `npm start` runs the same server. The prebuilt app needs no package installation.
 
 ## Put a finger on the B string
 
@@ -37,16 +49,6 @@ For a slower pass, download [Hold and resolve](release/hold-and-resolve.json) an
 | Esc | Close a panel or leave focus view |
 | Arrows on the neck · Enter | Move by string or fret · audition |
 
-## Run the checked-in build
-
-From the project root, run one command, then visit [127.0.0.1:4173](http://127.0.0.1:4173/). The handoff preview is already running.
-
-```sh
-python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
-```
-
-`npm start` runs the same server. Use HTTP on loopback or HTTPS. Opening the HTML as a local file bypasses the module and offline serving requirements. The ZIP extracts to the same 21 files at its root. Verify it with `(cd release && shasum -a 256 -c SHA256SUMS)`.
-
 ## Build and verify
 
 The [tested toolchain](evidence/M0/setup.md) uses macOS arm64, Python 3.12, Git, curl, Node 22, npm 10, a Wasm-capable LLVM Clang 21 and wasm-ld 21. On the tested Apple Silicon Tahoe machine with Homebrew LLVM 21 and zstd in /opt/homebrew, `sh scripts/lld-mac.sh` supplies the local linker if needed. Elsewhere provide compatible tools on PATH or use `BLOOD_CC` and `BLOOD_WASM_LD`. Other build hosts remain untested.
@@ -65,6 +67,8 @@ Setup downloads pinned sources and compiler locally. Only the test suite uses np
 
 ## Static hosting
 
+The [static ZIP](release/changes-static.zip) extracts to the same 21 files as `dist`. Verify it with `(cd release && shasum -a 256 -c SHA256SUMS)`. Use HTTP on loopback or HTTPS so browser modules and offline caching work.
+
 Keep the directory intact, with `index.html` at its root. The same files work under a slash-terminated subpath like `/guitar/`. Serve `.wasm` as `application/wasm` and keep the service worker updateable. Preserve the query on refresh. No rewrite rules, server functions or API keys are needed.
 
 For a future Vercel preview, unzip the static package into an empty directory. In that directory, inspect `vercel deploy --dry --json` and check that only the static files are selected. Once authorized to publish, use `vercel deploy`, choose **Other**, leave the build command empty and serve the directory root. Check the Wasm content type, a shared link refresh and the offline indicator on the resulting HTTPS origin. See [Vercel build configuration](https://vercel.com/docs/builds/configure-a-build) and the [deploy CLI](https://vercel.com/docs/cli/deploy). No deployment was made.
@@ -73,6 +77,6 @@ For a future Vercel preview, unzip the static package into an empty directory. I
 
 [Architecture](ARCHITECTURE.md) · [Blood notes](BLOOD_NOTES.md) · [Milestones](CHECKPOINT.md) · [Benchmarks](BENCHMARKS.md) · [AI Ship Lab](AI-SHIP-LAB.md) · [Field validation](ROADMAP.md) · [Original brief](Changes-Codex-PRD.md)
 
-The local handoff also includes a source bundle with the milestone tags. To inspect a separate copy, run `git clone release/changes-source.bundle ../changes-review` from the project root. To recreate the bundle from the completed repository, run `git bundle create release/changes-source.bundle HEAD main --tags`. Only the static ZIP is intended for hosting.
+Tags `M0` through `M6` preserve each milestone. Compare the first playable build with its measured follow-up using `git diff M2 change -- app tests`. To make an offline source bundle, run `git bundle create release/changes-source.bundle HEAD main --tags`. Clone it with `git clone release/changes-source.bundle ../changes-review`. Only the static ZIP is intended for hosting.
 
 Bundled notices cover the [Blood web runtime](dist/BLOOD-WEB-LICENSE.txt) and [Unicode data](dist/UNICODE-LICENSE.txt).
