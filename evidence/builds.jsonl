@@ -35,3 +35,5 @@
 {"utc": "2026-12-31T01:12:13+00:00", "phase": "M2", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 1.033, "exit": 0, "wasm": [321544, 140893], "total": [393532, 165990]}
 {"utc": "2026-12-31T01:12:14+00:00", "phase": "M2", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 0.017, "exit": 0, "wasm": [321544, 140893], "total": [393532, 165990]}
 {"utc": "2026-12-31T01:12:16+00:00", "phase": "M2", "args": ["test", "--engine", "native", "app/"], "seconds": 2.748, "exit": 0}
+{"utc": "2026-12-31T01:13:21+00:00", "phase": "change", "args": ["test", "--engine", "native", "app/"], "seconds": 2.29, "exit": 0}
+{"utc": "2026-12-31T01:13:22+00:00", "phase": "change", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 1.19, "exit": 0, "wasm": [322429, 141200], "total": [394417, 166297]}

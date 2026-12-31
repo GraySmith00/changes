@@ -79,3 +79,23 @@ test "tempo editing during count-in keeps a single audible downbeat" {
     assert bass==1
     assert close_to(beat_at(s.clock,2.795),1.0)
 }
+
+test "guide restriction filters recommendations and persists" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    let _ = on(mut s,.Line(3),"",mut c)
+    let _ = on(mut s,.Select(2,3),"",mut c)
+    assert target_name(s,0)=="D"
+    let _ = on(mut s,.Toggle(9),"",mut c)
+    assert s.path.len()==4
+    for i in 0..4 {
+        let t = tone_at(s.chart.segments[i].chord.tones,s.path[i].midi)
+        assert t.is_some()
+        if t is .Some(tone) { assert tone.degree==3 || tone.degree==7 }
+    }
+    assert initial(std.json.encode(s.setup)).setup.guides_only
+    s.draft = "| Csus2 |"
+    let _ = on(mut s,.Apply,"",mut c)
+    assert s.path.is_empty()
+    assert cue(s).contains("third")
+}

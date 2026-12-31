@@ -65,6 +65,7 @@ priv fn toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
         6 => { s.setup.loop_on = !s.setup.loop_on; rebuild(mut s,mut c) },
         7 => s.setup.neck.left = !s.setup.neck.left,
         8 => s.setup.neck.proportional = !s.setup.neck.proportional,
+        9 => { s.setup.guides_only = !s.setup.guides_only; rebuild(mut s,mut c) },
         _ => ()
     }
 }

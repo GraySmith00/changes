@@ -15,6 +15,7 @@ pub fn guide_path(a: Setup, chart: Chart, picked: Option<Position>) -> Vec<Posit
             for f in neck.lo..=neck.hi {
                 let p = position(open_notes,neck.capo,string,f)
                 let .Some(t) = tone_at(ch.tones,p.midi) else { continue }
+                if a.guides_only && t.degree!=3 && t.degree!=7 { continue }
                 let score = distance(p.midi,cursor.midi)*20 + distance(f,cursor.fret)*2 + distance(string,cursor.string)*4
                 if a.line<=2 {
                     if t.degree!=3 && t.degree!=7 { score+=1600 }

@@ -50,6 +50,7 @@ pub fn drawer(s: State, mut v: web.View<Msg>) {
                 switcher(mut v,"Proportional spacing",n.proportional,.Toggle(8))
             },
             3 => {
+                switcher(mut v,"Thirds and sevenths only",a.guides_only,.Toggle(9))
                 switcher(mut v,"Next chord outlines",a.preview,.Toggle(5))
                 switcher(mut v,"Hide notes",s.hidden,.Toggle(3))
                 button(mut v,"row","","Nearest chord tone","",.Line(3))

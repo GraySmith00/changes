@@ -19,3 +19,7 @@
 - Replaced M0 probe with Blood state, controls, view, guitar neck, transport and accompaniment. Browser.js, audio.js, tick.js, CSS and SVG are the browser boundary. Source and output at local tag M2.
 - Limitations at this slice include a greedy nearest mode, limited controls and relatively high main-thread utilization. No physical-device tests.
 - Next isolate follow-up toggle for 3rds and 7ths, test persistence, snapshot it separately. Then M3 optimized paths, constraints, lessons and assistance.
+
+## M2 follow-up passed
+
+- `scripts/b test --engine native app/ && scripts/b build && npx playwright test tests/change.spec.js` passed. See evidence/change. Added guide-only filtering in guide.blood, toggle state, persistence, explanatory cue, tests and UI. No new failures. Next M3.
