@@ -14,6 +14,7 @@ pub struct Setup {
     pub click: bool = true
     pub demo: bool = false
     pub line: u64 = 1
+    pub study: Study = Study {}
     pub guides_only: bool = false
     pub labels: u64 = 0
     pub neck: Neck = Neck {}
@@ -24,7 +25,7 @@ pub struct Setup {
 pub fn valid_setup(a: Setup) -> bool {
     a.key<12 && a.name.len()<=120 && a.preset.len()<=64 && a.meter<=3 &&
     a.bpm>=30 && a.bpm<=300 && a.reference>=400 && a.reference<=480 &&
-    a.count<=2 && a.line>=1 && a.line<=3 && a.labels<6 && valid_neck(a.neck) &&
+    a.count<=2 && a.line>=1 && a.line<=4 && valid_study(a.study) && a.labels<6 && valid_neck(a.neck) &&
     parse_chart(a.text,a.meter).error.is_empty()
 }
 
@@ -46,12 +47,21 @@ pub enum Msg {
     Apply
     Isolate(u64)
     Tap
+    Lesson(u64)
+    StartLesson
+    Rate(u64)
 }
 
 pub struct State {
     pub setup: Setup
     pub chart: Chart
     pub path: Vec<Position> = []
+    pub reason: str = ""
+    pub lesson: u64 = 4
+    pub rating: u64 = 0
+    pub alternate: bool = false
+    pub anchor_at: u64 = 0
+    pub reveal: bool = false
     pub picked: Option<Position> = .None
     pub clock: Transport = Transport {}
     pub score: Vec<Strike> = []
@@ -83,7 +93,10 @@ pub fn initial(raw: str) -> State {
 }
 
 pub fn refresh(mut s: State) {
-    s.path = guide_path(s.setup,s.chart,s.picked)
+    let anchor: Option<Position> = if s.setup.line>=3 { s.picked } else { .None }
+    let best = solve(s.setup,s.chart,s.first,s.last,anchor,s.anchor_at,s.alternate)
+    s.path = best.path
+    s.reason = best.reason
     s.score = accompaniment(s)
     s.revision += 1
 }
@@ -110,7 +123,7 @@ pub fn target_name(s: State, i: u64) -> str {
 }
 
 pub fn default_line(s: State) -> bool {
-    s.setup.preset=="major251" && s.setup.key==0 && s.path.len()==4 && s.setup.neck.tuning==0 &&
+    s.first==0 && s.last==3 && s.setup.preset=="major251" && s.setup.key==0 && s.path.len()==4 && s.setup.neck.tuning==0 &&
     s.setup.neck.capo==0 && s.setup.line<=2 && s.path[0].string==s.setup.line+1 &&
     s.path[1].string==s.path[0].string && s.path[2].string==s.path[0].string &&
     s.path[0].fret==7-s.setup.line && s.path[2].fret==6-s.setup.line
@@ -118,8 +131,7 @@ pub fn default_line(s: State) -> bool {
 
 pub fn cue(s: State) -> str {
     if s.hidden { return "Listen for the change. Sing your next note before you play it." }
-    if s.path.is_empty() && s.setup.guides_only { return "No third or seventh fits every chord. Turn off Thirds and sevenths only or widen the fret range." }
-    if s.path.is_empty() { return "No target in this range. Widen the fret window or enable another string." }
+    if s.path.is_empty() { return s.reason.clone() }
     if default_line(s) {
         if s.setup.line==1 {
             return match s.index {

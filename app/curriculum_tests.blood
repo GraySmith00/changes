@@ -1,0 +1,44 @@
+namespace changes
+
+test "each lesson has a playable path, demonstration and transposed version" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    for id in 1..=12 {
+        start_lesson(mut s,id,mut c)
+        assert s.setup.study.level==id
+        assert s.path.len()==s.chart.segments.len()
+        assert s.rating==0
+        let _ = on(mut s,.Toggle(2),"",mut c)
+        for key in 0..12 {
+            change_key(mut s,key,mut c)
+            assert !s.path.is_empty()
+            let count = 0u64
+            for strike in s.score {
+                if strike.part==4 {
+                    count+=1
+                    assert strike.hz>40.0 && strike.hz<3000.0
+                    assert strike.pulse<end_of(s.chart.segments[s.last])
+                }
+            }
+            assert count>0
+            for p in s.path { assert on_string(LESSONS[id-1].strings,p.string) }
+        }
+    }
+}
+
+test "fade never grades, reveal is reversible and a seed is deterministic" {
+    let s = initial("")
+    let c = web.Cmds.new<Msg>()
+    start_lesson(mut s,2,mut c)
+    let _ = on(mut s,.Field(16),"2",mut c)
+    s.clock.loops = 2
+    assert !visible_answer(s)
+    assert s.rating==0
+    let _ = on(mut s,.Toggle(14),"",mut c)
+    assert visible_answer(s)
+    let _ = on(mut s,.Toggle(14),"",mut c)
+    assert !visible_answer(s)
+    let a = Setup {}
+    let b = Setup {}
+    for _i in 0..20 { assert seeded(mut a)==seeded(mut b) }
+}

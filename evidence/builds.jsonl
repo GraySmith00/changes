@@ -37,3 +37,20 @@
 {"utc": "2026-12-31T01:12:16+00:00", "phase": "M2", "args": ["test", "--engine", "native", "app/"], "seconds": 2.748, "exit": 0}
 {"utc": "2026-12-31T01:13:21+00:00", "phase": "change", "args": ["test", "--engine", "native", "app/"], "seconds": 2.29, "exit": 0}
 {"utc": "2026-12-31T01:13:22+00:00", "phase": "change", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 1.19, "exit": 0, "wasm": [322429, 141200], "total": [394417, 166297]}
+{"utc": "2026-12-31T01:15:04+00:00", "phase": "M3", "args": ["check", "--all-errors"], "seconds": 0.687, "exit": 0}
+{"utc": "2026-12-31T01:15:10+00:00", "phase": "M3", "args": ["test", "--engine", "native", "app/"], "seconds": 2.085, "exit": 0}
+{"utc": "2026-12-31T01:15:41+00:00", "phase": "M3", "args": ["test", "--engine", "native", "app/"], "seconds": 2.203, "exit": 0}
+{"utc": "2026-12-31T01:16:57+00:00", "phase": "M3", "args": ["check", "--all-errors"], "seconds": 0.551, "exit": 0}
+{"utc": "2026-12-31T01:18:05+00:00", "phase": "M3", "args": ["check", "--all-errors"], "seconds": 0.544, "exit": 1, "diagnostic": "[access] rejected mut_place_empty: `mut` parameter `s` is left moved-out at exit 0 \u2014 reassign it before returning or failing; a `mut` argument names an empty or missing place: pass a place that holds a value (a local, a field, `v[i]`), and fill it first (changes:changes.practice_field) at app/practice.blood:50:14 (expr"}
+{"utc": "2026-12-31T01:18:34+00:00", "phase": "M3", "args": ["check", "--all-errors"], "seconds": 0.465, "exit": 0}
+{"utc": "2026-12-31T01:19:21+00:00", "phase": "M3", "args": ["check", "--all-errors"], "seconds": 0.49, "exit": 0}
+{"utc": "2026-12-31T01:19:40+00:00", "phase": "M3", "args": ["check", "--all-errors"], "seconds": 0.545, "exit": 0}
+{"utc": "2026-12-31T01:20:02+00:00", "phase": "M3", "args": ["test", "--engine", "native", "app/"], "seconds": 2.408, "exit": 0}
+{"utc": "2026-12-31T01:20:04+00:00", "phase": "M3", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 2.229, "exit": 0, "wasm": [376159, 164148], "total": [449888, 189722]}
+{"utc": "2026-12-31T01:20:26+00:00", "phase": "M3", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 1.361, "exit": 0, "wasm": [376411, 164287], "total": [450140, 189861]}
+{"utc": "2026-12-31T01:20:59+00:00", "phase": "M3", "args": ["check", "--all-errors"], "seconds": 0.523, "exit": 0}
+{"utc": "2026-12-31T01:21:01+00:00", "phase": "M3", "args": ["test", "--engine", "native", "app/"], "seconds": 2.314, "exit": 0}
+{"utc": "2026-12-31T01:21:02+00:00", "phase": "M3", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 0.98, "exit": 0, "wasm": [377663, 164685], "total": [451482, 190296]}
+{"utc": "2026-12-31T01:21:33+00:00", "phase": "M3", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 1.19, "exit": 0, "wasm": [377663, 164685], "total": [451482, 190296]}
+{"utc": "2026-12-31T01:21:33+00:00", "phase": "M3", "args": ["build", "changes.root", "-o", ".tools/studio.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"], "seconds": 0.017, "exit": 0, "wasm": [377663, 164685], "total": [451482, 190296]}
+{"utc": "2026-12-31T01:21:36+00:00", "phase": "M3", "args": ["test", "--engine", "native", "app/"], "seconds": 3.264, "exit": 0}

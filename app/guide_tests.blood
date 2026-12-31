@@ -1,0 +1,98 @@
+namespace changes
+
+priv fn exhaustive(a: Setup, chart: Chart) -> u64 {
+    let result = IMPOSSIBLE
+    let left = chart.segments[0].chord
+    let middle = chart.segments[1].chord
+    let right = chart.segments[2].chord
+    let l = candidates(a,left,0,.None)
+    let m = candidates(a,middle,1,.None)
+    let r = candidates(a,right,2,.None)
+    for i in l {
+        for j in m {
+            for k in r {
+                let total = i.penalty+j.penalty+k.penalty
+                total += move_cost(a.study,i,j,cadence(a,left,middle))
+                total += move_cost(a.study,j,k,cadence(a,middle,right))
+                if a.loop_on { total += move_cost(a.study,k,i,cadence(a,right,left)) }
+                result = std.num.min(result,total)
+            }
+        }
+    }
+    result
+}
+
+test "DP finds the global optimum with and without the seam" {
+    let chart = parse_chart("| Dm7 | G7 | Cmaj7 |",0)
+    for key in 0..12 {
+        let a = Setup { key, line: 4, neck: Neck { lo: 3, hi: 8, strings: 14 } }
+        for wrap in [true,false] {
+            a.loop_on = wrap
+            for jump in [1u64,3,12] {
+                a.study.leap = jump
+                let actual = solve(a,chart,0,2,.None,0,false)
+                assert actual.cost==exhaustive(a,chart)
+                for j in 0..actual.path.len() {
+                    let p = actual.path[j]
+                    assert on_string(a.neck.strings,p.string)
+                    assert p.fret>=3 && p.fret<=8
+                    assert tone_at(chart.segments[j].chord.tones,p.midi).is_some()
+                    if j>0 || wrap { assert distance(p.midi,actual.path[(j+2)%3].midi)<=jump }
+                }
+                assert solve(a,chart,0,2,.None,0,false).path==actual.path
+            }
+        }
+        shift_chart(mut chart,tonic(key),tonic(key+1))
+    }
+}
+
+test "constraints fail explicitly and two routes are distinct" {
+    let a = Setup { line: 3 }
+    let chart = parse_chart(STANDARD_CHART,0)
+    let one = solve(a,chart,0,3,.None,0,false)
+    let two = solve(a,chart,0,3,.None,0,true)
+    assert one.path!=two.path
+    assert two.cost>=one.cost
+    a.neck.strings = 0
+    assert solve(a,chart,0,3,.None,0,false).reason.contains("string")
+    a.neck.strings = 2
+    a.neck.lo = 0
+    a.neck.hi = 0
+    let invalid = solve(a,chart,0,3,.None,0,false)
+    assert invalid.path.is_empty()
+    assert invalid.reason.contains("fret 1")
+    a.neck = Neck {}
+    a.study.motion = 1
+    a.study.repeat = false
+    assert solve(a,chart,0,3,.None,0,false).path.is_empty()
+}
+
+test "movement weights and cadences affect the relative cost" {
+    let x = Node { pos: Position { string: 2, fret: 6, midi: 65 }, degree: 7, penalty: 0 }
+    let y = Node { pos: Position { string: 2, fret: 5, midi: 64 }, degree: 3, penalty: 0 }
+    let z = Node { pos: Position { string: 3, fret: 10, midi: 65 }, degree: 7, penalty: 0 }
+    let w = Study {}
+    assert move_cost(w,x,y,true)==move_cost(w,x,y,false)
+    assert move_cost(w,x,z,true)>move_cost(w,x,z,false)
+    assert move_cost(w,x,z,false)<move_cost(w,x,y,false)
+    w.cross_weight = 90
+    assert move_cost(w,x,z,false)>move_cost(w,x,y,false)
+    w.repeat = false
+    assert move_cost(w,x,z,false)==IMPOSSIBLE
+}
+
+test "every key has two playable guide lines" {
+    for key in 0..12 {
+        let s = initial("")
+        let c = web.Cmds.new<Msg>()
+        change_key(mut s,key,mut c)
+        for line in 1..=2 {
+            let _ = on(mut s,.Line(line),"",mut c)
+            assert s.path.len()==4
+            for i in 0..4 {
+                let pc = if line==1 { if i<2 { 5u64 } else { 4u64 } } else if i==0 { 0u64 } else { 11u64 }
+                assert s.path[i].midi%12==(pc+key)%12
+            }
+        }
+    }
+}

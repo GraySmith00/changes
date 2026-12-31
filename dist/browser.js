@@ -14,7 +14,16 @@ root.addEventListener('bw-port',({detail})=>{
   const op=split<0?detail:detail.slice(0,split)
   const arg=detail.slice(split+1)
   switch(op){
-    case 'frame': document.documentElement.style.setProperty('--pos',arg+'%');break
+    case 'frame': $('.head')?.style.setProperty('--pos',arg+'%');break
+    case 'rating': {
+      try {
+        const recent=JSON.parse(localStorage.getItem('changes.reflections')||'[]')
+        const [level,key,rating]=arg.split(' ').map(Number)
+        recent.push({level,key,rating,time:Date.now()})
+        localStorage.setItem('changes.reflections',JSON.stringify(recent.slice(-1000)))
+      } catch {notify(7,0,'Reflection could not be saved. Check local storage.')}
+      break
+    }
     case 'save':
       if(storage) {
         try {localStorage.setItem('changes.setup',arg)}
@@ -68,6 +77,7 @@ document.addEventListener('keydown',event=>{
   if((k===' '||k==='Enter')&&t.closest('button')) return
   if(k===' '){event.preventDefault();if(!event.repeat) $('.play-btn')?.click()}
   else if(k==='h') $('.eyes')?.click()
+  else if(k==='n'||k==='v'){event.preventDefault();if(!event.repeat) notify(8,k==='n'?1:2,'')}
   else if(shortcuts[k]) {event.preventDefault();click(shortcuts[k])}
 })
 

@@ -99,7 +99,7 @@ export function audioHost(notify) {
     cancelAnimationFrame(raf)
     worker.postMessage(0)
     rack?.cancel()
-    document.documentElement.style.setProperty('--pos','0%')
+    document.querySelector('.head')?.style.setProperty('--pos','0%')
   }
   async function start(id) {
     stop()

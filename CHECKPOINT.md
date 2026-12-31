@@ -23,3 +23,9 @@
 ## M2 follow-up passed
 
 - `scripts/b test --engine native app/ && scripts/b build && npx playwright test tests/change.spec.js` passed. See evidence/change. Added guide-only filtering in guide.blood, toggle state, persistence, explanatory cue, tests and UI. No new failures. Next M3.
+
+## M3 passed
+
+- `scripts/b check --all-errors && scripts/b test --engine native app/ && scripts/b build && EVIDENCE=evidence/M3 npx playwright test tests/lessons.spec.js tests/change.spec.js`. 16 native tests and nine browser flows passed. See evidence/M3. DP matches exhaustive enumeration over 12 keys × 3 jump caps × 2 loop states. All 12 drills produce a valid route and demo across 12 keys.
+- Changed guide.blood, curriculum, practice, actions, view, drawer, fretboard, accompaniment, tests, styles and browser bridge. Route alternative optimizes a distinct endpoint pair. CAGED uses 5-fret key regions. A visual collision and root cue issue fixed. Manual ratings use browser storage pending M5 progress view. No physical device or student evaluation.
+- Next M4 library and editor, share and JSON, mixer, groove variants. Retain M2 browser regressions and M3 tests.

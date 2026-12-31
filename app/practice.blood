@@ -1,0 +1,222 @@
+namespace changes
+
+pub fn practice_field(mut s: State, id: u64, n: u64, raw: str, mut c: web.Cmds<Msg>) {
+    let a = s.setup.clone()
+    let nfrets = a.neck.frets-a.neck.capo
+    match id {
+        10 => a.neck.caged = std.num.min(n,5u64),
+        11 => a.neck.tuning = std.num.min(n,7u64),
+        12 => {
+            a.neck.frets = FRETS[std.num.min(n,6u64)]
+            a.neck.capo = std.num.min(a.neck.capo,a.neck.frets-1)
+            a.neck.lo = 0
+            a.neck.hi = a.neck.frets-a.neck.capo
+        },
+        13 => {
+            a.neck.capo = std.num.min(std.num.min(n,12u64),a.neck.frets-1)
+            a.neck.lo = 0
+            a.neck.hi = a.neck.frets-a.neck.capo
+        },
+        14 => {
+            if tuning_of(raw).is_none() {
+                s.notice = "Enter six MIDI pitches from low to high, each 20–103, separated by spaces."
+                return
+            }
+            a.neck.custom = raw.trim()
+        },
+        15 => a.study.assist = std.num.min(n,6u64),
+        16 => a.study.fade = std.num.min(n,99u64),
+        17 => a.study.layer = std.num.min(n,5u64),
+        18 => a.study.scale = std.num.min(n,15u64),
+        19 => a.study.motion = std.num.min(n,2u64),
+        20 => a.study.leap = std.num.min(n,107u64),
+        21 => a.study.pitch_weight = std.num.min(n,100u64),
+        22 => a.study.fret_weight = std.num.min(n,100u64),
+        23 => a.study.cross_weight = std.num.min(n,100u64),
+        24 => a.study.shift_weight = std.num.min(n,100u64),
+        25 => a.study.guide_weight = std.num.min(n,100u64),
+        26 => a.study.resolve_weight = std.num.min(n,100u64),
+        27 => a.study.common_weight = std.num.min(n,100u64),
+        28 => a.study.seed = std.num.min(n,2147483646u64),
+        29 => a.reference = std.num.clamp(n,400u64,480u64),
+        30 => a.line = std.num.min(n+1,4u64),
+        31 => {
+            let width = if n==1 { 4u64 } else if n==2 { 5u64 } else { nfrets+1 }
+            let center = if !s.path.is_empty() { s.path[s.index].fret } else { a.neck.lo }
+            let start = if center>=width/2 { center-width/2 } else { 0u64 }
+            a.neck.lo = std.num.min(start,nfrets+1-std.num.min(width,nfrets+1))
+            a.neck.hi = std.num.min(nfrets,a.neck.lo+width-1)
+        },
+        _ => return
+    }
+    if id>=10 && id<=14 { s.picked = .None }
+    if id==15 { s.reveal = false; s.hidden = false }
+    s.setup = move a
+    if id==15 || id==16 || id==17 || id==18 || id==28 { s.revision += 1 }
+    else { rebuild(mut s,mut c) }
+}
+
+pub fn practice_toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
+    match id {
+        10 => { s.setup.study.arrows = !s.setup.study.arrows; return },
+        11 => { s.setup.study.common = !s.setup.study.common; return },
+        12 => s.setup.study.repeat = !s.setup.study.repeat,
+        13 => s.alternate = !s.alternate,
+        14 => { s.reveal = !s.reveal; s.hidden = false; return },
+        15 => {
+            let key = (s.setup.key+1+seeded(mut s.setup)%11)%12
+            change_key(mut s,key,mut c)
+            return
+        },
+        16 => {
+            let top = s.setup.neck.frets-s.setup.neck.capo
+            let width = std.num.min(top+1,5u64)
+            let start = (s.setup.neck.lo+3)%(top+2-width)
+            s.setup.neck.lo = start
+            s.setup.neck.hi = start+width-1
+        },
+        17 => {
+            s.setup.neck.strings = 63
+            s.setup.neck.caged = 0
+            s.setup.neck.lo = 0
+            s.setup.neck.hi = s.setup.neck.frets-s.setup.neck.capo
+            s.setup.study = Study { level: s.setup.study.level }
+            s.setup.guides_only = false
+            s.alternate = false
+            s.picked = .None
+        },
+        18 => { s.hidden = true; s.panel = 0; return },
+        19 => { s.picked = .None; s.alternate = false },
+        _ => {
+            if id>=21 && id<=26 { s.setup.neck.strings ^= 1u64 << (id-21).to_u8() }
+            if id>=30 && id<38 { s.setup.study.roles ^= 1u64 << (id-30).to_u8() }
+        }
+    }
+    rebuild(mut s,mut c)
+}
+
+pub fn study_steps(s: State, mut v: web.View<Msg>) {
+    v.p { v => v.text("Choose a short drill. Preview the goal and hear its demonstration at your own tempo.") }
+    for i in 0..LESSONS.len() {
+        let lesson = LESSONS[i]
+        v.button { v =>
+            v.class("row library")
+            span(mut v,"index",two(i+1))
+            v.div { v =>
+                v.strong { v => v.text(lesson.name) }
+                v.small { v => v.text("${lesson.minutes} min · C major · ${lesson.tempo} BPM") }
+            }
+            icon(mut v,"right")
+            v.on_click(.Lesson(i+1))
+        }
+    }
+}
+
+pub fn lesson_details(s: State, mut v: web.View<Msg>) {
+    let lesson = LESSONS[s.lesson-1]
+    button(mut v,"plain","back","All exercises","",.Open(5))
+    v.h3 { v => v.text(lesson.name) }
+    v.p { v => v.text("C major · ${lesson.tempo} BPM · ${lesson.minutes} minutes") }
+    span(mut v,"example",lesson.text)
+    v.p { v => v.text(lesson.task) }
+    v.h3 { v => v.text("Why this works") }
+    v.p { v => v.text(lesson.why) }
+    v.h3 { v => v.text("Check yourself") }
+    v.p { v => v.text(lesson.check) }
+    v.h3 { v => v.text("Make it easier") }
+    v.p { v => v.text(lesson.easy) }
+    v.h3 { v => v.text("Challenge") }
+    v.p { v => v.text(lesson.hard) }
+    button(mut v,"primary","studio","Start exercise","",.StartLesson)
+    v.p { v => v.class("hint"); v.text("Use Demo to hear the line with playback. Reveal shows the answer. Rate your own playing under Reflect.") }
+}
+
+pub fn feedback_panel(s: State, mut v: web.View<Msg>) {
+    let level = s.setup.study.level
+    if level>0 {
+        let lesson = LESSONS[level-1]
+        v.h3 { v => v.text(lesson.name) }
+        v.p { v => v.text(lesson.check) }
+        v.h3 { v => v.text("Easier") }
+        v.p { v => v.text(lesson.easy) }
+        v.h3 { v => v.text("Harder") }
+        v.p { v => v.text(lesson.hard) }
+    } else { v.p { v => v.text("Could you hear the next chord and land on your target without looking?") } }
+    v.h3 { v => v.text("How did it feel?") }
+    v.p { v => v.text("Only you mark a drill complete.") }
+    button(mut v,"row","","Still working","",.Rate(1))
+    button(mut v,"row","","Comfortable with hints","",.Rate(2))
+    button(mut v,"row","check","Confident · mark complete","",.Rate(3))
+    button(mut v,"primary","blind","Try it from memory","",.Toggle(18))
+}
+
+pub fn constraints(s: State, mut v: web.View<Msg>) {
+    let a = s.setup
+    let x = a.study
+    let n = a.neck
+    v.h3 { v => v.text("Suggested fingering") }
+    v.p { v => v.text(explanation(s)) }
+    v.div { v =>
+        v.class("stack")
+        for i in s.first..=s.last {
+            if !s.path.is_empty() {
+                let p = s.path[i]
+                button(mut v,"soft","","${target_name(s,i)} · ${p.string}/${p.fret}","Change ${i+1}, string ${p.string}, fret ${p.fret}",.Seek(i))
+            }
+        }
+    }
+    if !s.path.is_empty() {
+        v.p { v => v.text("Each note shows string / fret. In Nearest or Preferred resolution mode, tap a fret to anchor the line.") }
+    }
+    if s.alternate && !s.reason.is_empty() && !s.path.is_empty() { v.p { v => v.text(s.reason) } }
+    switcher(mut v,"Alternative route",s.alternate,.Toggle(13))
+    if s.picked.is_some() { button(mut v,"row","","Clear anchor","",.Toggle(19)) }
+    labeled(mut v,30,"Strategy",MODES,a.line-1)
+    labeled(mut v,19,"Direction",["Either","Rising","Falling"],x.motion)
+    switcher(mut v,"Allow repeated pitches",x.repeat,.Toggle(12))
+    row_number(mut v,20,"Max jump in semitones",x.leap,0,107)
+    v.h3 { v => v.text("Intervals") }
+    v.div { v =>
+        v.class("stack")
+        for i in 0..8 { button(mut v,"soft${active(on_string(x.roles,i+1))}","",ROLE_NAMES[i],"",.Toggle(30+i)) }
+    }
+    strings_panel(n,mut v)
+    button(mut v,"row","","Reset constraints","",.Toggle(17))
+    button(mut v,"row","mixer","Scoring weights","",.Open(9))
+    v.h3 { v => v.text("Vary the drill") }
+    row_number(mut v,28,"Random seed",x.seed,0,2147483646)
+    button(mut v,"row","","Next seeded key","",.Toggle(15))
+    button(mut v,"row","","Rotate five-fret position","",.Toggle(16))
+}
+
+pub fn strings_panel(n: Neck, mut v: web.View<Msg>) {
+    v.h3 { v => v.text("Strings · high to low") }
+    v.div { v =>
+        v.class("stack")
+        for i in 1..=6 { button(mut v,"soft${active(on_string(n.strings,i))}","","$i","String $i",.Toggle(20+i)) }
+    }
+    labeled(mut v,10,"CAGED",CAGED,n.caged)
+    let diff = n.hi-n.lo
+    labeled(mut v,31,"Window",["Full","4 frets","5 frets"],if diff==3 { 1 } else if diff==4 { 2 } else { 0 })
+    v.p { v => v.class("hint"); v.text("CAGED uses five-fret regions around the key’s open shapes, repeated by octave. Shapes are approximate outside standard tuning.") }
+}
+
+pub fn row_number(mut v: web.View<Msg>, id: u64, label: str, value: u64, low: u64, high: u64) {
+    v.label { v =>
+        v.class("row")
+        v.text(label)
+        number(mut v,id,label,value,low,high)
+    }
+}
+
+pub fn weights(x: Study, mut v: web.View<Msg>) {
+    button(mut v,"plain","back","Voice leading","",.Open(8))
+    v.p { v => v.text("Higher values increase the cost of a move or the preference for a particular tone. Zero removes the influence.") }
+    row_number(mut v,21,"Pitch distance",x.pitch_weight,0,100)
+    row_number(mut v,22,"Fret travel",x.fret_weight,0,100)
+    row_number(mut v,23,"String crossing",x.cross_weight,0,100)
+    row_number(mut v,24,"Hand shift beyond 3 frets",x.shift_weight,0,100)
+    row_number(mut v,25,"Guide tones",x.guide_weight,0,100)
+    row_number(mut v,26,"V–I resolution",x.resolve_weight,0,100)
+    row_number(mut v,27,"Shared pitch",x.common_weight,0,100)
+}

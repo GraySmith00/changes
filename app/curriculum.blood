@@ -1,0 +1,155 @@
+namespace changes
+
+pub struct Lesson {
+    pub name: str
+    pub task: str
+    pub why: str
+    pub check: str
+    pub easy: str
+    pub hard: str
+    pub text: str
+    pub tempo: u64
+    pub minutes: u64
+    pub strings: u64
+    pub roles: u64
+}
+
+pub const LESSONS: [Lesson; 12] = [
+    Lesson {
+        name: "Roots on one string", task: "Find each root on the A string. Land on beat one.",
+        why: "The bass tells you when the harmony moves. Matching it gives the ear a reference.",
+        check: "Find every downbeat root for two loops.", easy: "Repeat just the first two bars.", hard: "Repeat on another string with the markers hidden.",
+        text: "| C | F | G | C |", tempo: 64, minutes: 2, strings: 16, roles: 1
+    },
+    Lesson {
+        name: "Major and minor thirds", task: "Aim for the third. Hear how the line changes when a chord turns minor.",
+        why: "A one-fret difference separates the major third from the minor third.",
+        check: "Name the third and say which makes each chord major or minor.", easy: "Say each note before you play.", hard: "Sing each third before the bass moves.",
+        text: "| C | Am | F | G |", tempo: 68, minutes: 2, strings: 14, roles: 2
+    },
+    Lesson {
+        name: "Hear the seventh", task: "Play only sevenths. Compare B over Cmaj7 with B♭ over C7.",
+        why: "The major seventh sits a semitone below the root. The minor seventh sits two below.",
+        check: "Identify both kinds of seventh by ear.", easy: "Isolate bars 1 and 2.", hard: "Transpose and find them on one string.",
+        text: "| Cmaj7 | C7 | Fmaj7 | G7 |", tempo: 68, minutes: 2, strings: 14, roles: 8
+    },
+    Lesson {
+        name: "Connect guide tones", task: "Hold the common note, then move by a semitone. Try both lines.",
+        why: "The same note can be a third in one chord and a seventh in the next.",
+        check: "Play both guide lines without arrows.", easy: "Loop the G7 to Cmaj7 resolution.", hard: "Change key and play both lines from memory.",
+        text: STANDARD_CHART, tempo: 80, minutes: 3, strings: 6, roles: 10
+    },
+    Lesson {
+        name: "Nearest chord tone", task: "Tap a starting pitch on the neck. Connect close targets through the changes.",
+        why: "Small moves keep a phrase connected when the underlying chords jump.",
+        check: "Find a legal close target from two different starting notes.", easy: "Keep repeated pitches and hear the demo.", hard: "Limit jumps to three semitones.",
+        text: "| Cmaj7 | Am7 | Dm7 | G7 |", tempo: 72, minutes: 3, strings: 31, roles: 15
+    },
+    Lesson {
+        name: "Triads on three strings", task: "Make a short phrase from the root, third and fifth on the top three strings.",
+        why: "Three notes are enough to state the quality of a chord clearly.",
+        check: "Outline each chord with a different rhythm on three strings.", easy: "Start with a single third per bar.", hard: "Repeat the rhythm on strings 2, 3 and 4.",
+        text: "| C | G | Am | F |", tempo: 76, minutes: 3, strings: 7, roles: 7
+    },
+    Lesson {
+        name: "Seventh-chord phrases", task: "Mix sustained guide tones with short arpeggio fragments. Leave rests.",
+        why: "The seventh gives a four-note chord a sound that a triad leaves out.",
+        check: "Vary rhythm and direction while keeping each seventh chord audible.", easy: "Play one guide tone on beat one.", hard: "Answer each rising phrase with a falling one.",
+        text: "| Fmaj7 | Em7 | Dm7 | G7 |", tempo: 82, minutes: 3, strings: 15, roles: 15
+    },
+    Lesson {
+        name: "Passing tones", task: "On the last eighth, play a scale neighbor. Resolve to the target on beat one.",
+        why: "A weak-beat passing tone connects strong beats without blurring the change.",
+        check: "Resolve a diatonic approach onto each strong beat.", easy: "Play only the arrival first.", hard: "Use two scale steps before each target.",
+        text: "| Dm7 | G7 | Em7 | Am7 |", tempo: 66, minutes: 3, strings: 14, roles: 10
+    },
+    Lesson {
+        name: "Chromatic approaches", task: "Start one fret below the next target on the last eighth. Resolve up on beat one.",
+        why: "The short dissonance makes the destination sound deliberate.",
+        check: "Resolve every chromatic neighbor to the intended target.", easy: "Isolate two chords and slow down.", hard: "Enclose the target from above and below.",
+        text: "| Em7 | A7 | Dm7 | G7 |", tempo: 70, minutes: 3, strings: 14, roles: 10
+    },
+    Lesson {
+        name: "Color with extensions", task: "Play the ninth on each chord. Compare its sound with the root.",
+        why: "The ninth adds a new color while the accompaniment establishes the chord.",
+        check: "Sing and name the ninth in two keys.", easy: "Repeat a single major ninth chord.", hard: "Add an eleventh or thirteenth in a custom chart.",
+        text: "| Dm9 | G9 | Cmaj9 | Am9 |", tempo: 74, minutes: 3, strings: 15, roles: 16
+    },
+    Lesson {
+        name: "Anticipate the change", task: "Play the next target on the last eighth. Let it ring through the bar line.",
+        why: "An early arrival can pull a phrase forward while the bass still marks the downbeat.",
+        check: "Anticipate the target and hold it across each change.", easy: "Count the last beat and its offbeat aloud.", hard: "Alternate anticipated and downbeat entries.",
+        text: "| Cmaj7 | E7 | Am7 | G7 |", tempo: 80, minutes: 4, strings: 15, roles: 10
+    },
+    Lesson {
+        name: "Chart only", task: "Follow the chart by ear. Shape four short phrases with space between them.",
+        why: "Removing the markers lets you check which changes you can really hear.",
+        check: "Play through the form with only the chart and accompaniment.", easy: "Reveal the next chord’s targets when needed.", hard: "Play in a second key without the demonstration.",
+        text: "| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |", tempo: 84, minutes: 4, strings: 63, roles: 255
+    }
+]
+
+pub const HINTS: [str; 7] = ["Full path","Chord tones","Guide tones","Roots only","Brief preview","Reveal on demand","Chart only"]
+pub const MODES: [str; 4] = ["Guide line 1","Guide line 2","Nearest chord tone","Preferred resolution"]
+
+pub fn start_lesson(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
+    if id==0 || id>12 { return }
+    let lesson = LESSONS[id-1]
+    let chart = parse_chart(lesson.text,0)
+    s.first = 0
+    s.last = chart.segments.len()-1
+    s.chart = move chart
+    silence(mut s,.Stopped,mut c)
+    let study = Study { level: id, roles: lesson.roles, assist: if id==12 { 6 } else { 0 }, arrows: id==4, seed: s.setup.study.seed }
+    let neck = s.setup.neck
+    neck.strings = lesson.strings
+    neck.lo = 0
+    neck.hi = neck.frets-neck.capo
+    neck.caged = 0
+    s.setup = Setup {
+        name: lesson.name.clone(), preset: if id==4 { "major251" } else { "lesson$id" },
+        neck: move neck, bpm: lesson.tempo, study: move study, text: lesson.text.clone(),
+        line: if id==4 { 1 } else { 3 }, reference: s.setup.reference
+    }
+    s.picked = .None
+    s.alternate = false
+    s.hidden = false
+    s.reveal = false
+    s.panel = 0
+    s.rating = 0
+    refresh(mut s)
+    persist(s,mut c)
+}
+
+pub fn faded(s: State) -> bool {
+    s.setup.study.fade>0 && s.clock.loops>=s.setup.study.fade
+}
+
+pub fn assistance(s: State) -> u64 {
+    if s.hidden { return 6 }
+    if s.reveal { return 0 }
+    if faded(s) { return 5 }
+    s.setup.study.assist
+}
+
+pub fn visible_answer(s: State) -> bool {
+    let aid = assistance(s)
+    aid==0 || (aid==4 && running(s.clock) && s.clock.beat+1==beats(s.setup.meter))
+}
+
+pub fn practice_cue(s: State) -> str {
+    if s.path.is_empty() { return s.reason.clone() }
+    if assistance(s)==3 && s.setup.study.roles==2 { return "Roots are landmarks. Find the third above each one." }
+    if s.setup.study.level>0 && s.setup.study.level!=4 && !s.reveal {
+        return LESSONS[s.setup.study.level-1].task.clone()
+    }
+    if !visible_answer(s) {
+        return "Listen for the change. Sing the next note before you play it."
+    }
+    cue(s)
+}
+
+pub fn seeded(mut a: Setup) -> u64 {
+    a.study.seed = (a.study.seed*48271+1)%2147483647
+    a.study.seed
+}

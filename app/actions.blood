@@ -23,7 +23,7 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
     match id {
         1 => change_key(mut s,n,mut c),
         2 => tempo(mut s,if n==10000 { s.setup.bpm } else { n },mut c),
-        3 => s.setup.count = std.num.min(2u64,n),
+        3 => { s.setup.count = std.num.min(2u64,n); if s.clock.phase==.Counting { silence(mut s,.Stopped,mut c) } },
         4 | 5 => {
             let top = s.setup.neck.frets-s.setup.neck.capo
             let f = std.num.min(top,n)
@@ -50,7 +50,7 @@ priv fn handle_field(mut s: State, id: u64, value: str, mut c: web.Cmds<Msg>) ->
             s.chart = move chart
             refresh(mut s)
         },
-        _ => return false
+        _ => practice_field(mut s,id,n,value,mut c)
     }
     true
 }
@@ -59,14 +59,14 @@ priv fn toggle(mut s: State, id: u64, mut c: web.Cmds<Msg>) {
     match id {
         1 => { s.setup.click = !s.setup.click; rebuild(mut s,mut c) },
         2 => { s.setup.demo = !s.setup.demo; rebuild(mut s,mut c) },
-        3 => s.hidden = !s.hidden,
+        3 => { s.hidden = !s.hidden; s.reveal = false },
         4 => s.focused = !s.focused,
         5 => s.setup.preview = !s.setup.preview,
         6 => { s.setup.loop_on = !s.setup.loop_on; rebuild(mut s,mut c) },
         7 => s.setup.neck.left = !s.setup.neck.left,
         8 => s.setup.neck.proportional = !s.setup.neck.proportional,
         9 => { s.setup.guides_only = !s.setup.guides_only; rebuild(mut s,mut c) },
-        _ => ()
+        _ => practice_toggle(mut s,id,mut c)
     }
 }
 
@@ -105,6 +105,12 @@ priv fn handle_host(mut s: State, kind: u32, id: u32, value: str, mut c: web.Cmd
             true
         },
         7 => { s.notice = value.clone(); true },
+        8 => {
+            if id==1 { toggle(mut s,5,mut c) } else { toggle(mut s,10,mut c) }
+            persist(s,mut c)
+            s.revision += 1
+            true
+        },
         _ => false
     }
 }
@@ -126,7 +132,8 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
         .Select(string,fret) => {
             let p = position(tuning(s.setup.neck),s.setup.neck.capo,string,fret)
             s.picked = .Some(p)
-            if s.setup.line==3 { rebuild(mut s,mut c) }
+            s.anchor_at = s.index
+            if s.setup.line>=3 { rebuild(mut s,mut c) }
             c.port("app","note ${frequency(p.midi,s.setup.reference)}")
         },
         .Field(id) => {
@@ -142,6 +149,7 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
         .Open(panel) => {
             s.panel = panel
             s.error = ""
+            if panel==6 && s.setup.study.level>0 && s.panel!=5 { s.lesson = s.setup.study.level }
             if panel==1 { s.draft = s.setup.text.clone() }
         },
         .Apply => {
@@ -154,6 +162,7 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
             s.setup.text = chart_text(s.chart)
             s.setup.name = "Custom changes"
             s.setup.preset = "custom"
+            s.setup.study.level = 0
             s.panel = 0
             refresh(mut s)
             persist(s,mut c)
@@ -164,6 +173,14 @@ pub fn on(mut s: State, msg: Msg, value: str, mut c: web.Cmds<Msg>) -> bool {
             s.setup.loop_on = true
             refresh(mut s)
             seek(mut s,s.first,mut c)
+            s.panel = 0
+        },
+        .Lesson(id) => { s.lesson = id; s.panel = 6 },
+        .StartLesson => start_lesson(mut s,s.lesson,mut c),
+        .Rate(id) => {
+            s.rating = id
+            c.port("app","rating ${s.setup.study.level} ${s.setup.key} $id")
+            s.notice = "Reflection saved on this device."
             s.panel = 0
         },
         .Tap => c.port("app","tap"),

@@ -1,36 +1,281 @@
 namespace changes
 
-pub fn guide_path(a: Setup, chart: Chart, picked: Option<Position>) -> Vec<Position> {
-    let path: Vec<Position> = []
+pub const ALL_ROLES: u64 = 255
+pub const CAGED: [str; 6] = ["Anywhere","C shape","A shape","G shape","E shape","D shape"]
+pub const ROLE_NAMES: [str; 8] = ["Root","Third","Fifth","Seventh","Ninth","Eleventh","Thirteenth","2, 4 or 6"]
+
+@derive(std.Json, Eq, Show)
+pub struct Study {
+    pub roles: u64 = 255
+    pub motion: u64 = 0
+    pub leap: u64 = 107
+    pub repeat: bool = true
+    pub pitch_weight: u64 = 18
+    pub fret_weight: u64 = 3
+    pub cross_weight: u64 = 5
+    pub shift_weight: u64 = 9
+    pub guide_weight: u64 = 7
+    pub resolve_weight: u64 = 26
+    pub common_weight: u64 = 14
+    pub level: u64 = 0
+    pub assist: u64 = 0
+    pub fade: u64 = 0
+    pub layer: u64 = 0
+    pub scale: u64 = 0
+    pub arrows: bool = false
+    pub common: bool = false
+    pub seed: u64 = 137
+}
+
+pub fn valid_study(x: Study) -> bool {
+    x.roles<=255 && x.motion<3 && x.leap<=107 && x.pitch_weight<=100 && x.fret_weight<=100 &&
+    x.cross_weight<=100 && x.shift_weight<=100 && x.guide_weight<=100 && x.resolve_weight<=100 &&
+    x.common_weight<=100 && x.level<=12 && x.assist<=6 && x.fade<=99 && x.layer<=5 &&
+    x.scale<SCALES.len() && x.seed<2147483647
+}
+
+pub fn role_flag(d: u64) -> u64 {
+    match d { 1=>1,3=>2,5=>4,7=>8,9=>16,11=>32,13=>64,_=>128 }
+}
+
+pub fn shape_ok(a: Setup, pos: Position) -> bool {
+    let shape = a.neck.caged
+    if shape==0 { return true }
+    // C A G E D reference roots and their offsets in open position.
+    let strings = [0u64,5,5,6,6,4]
+    let offsets = [0u64,3,0,3,0,0]
+    let opens = tuning(a.neck)
+    let open_pc = (opens[6-strings[shape]]+a.neck.capo+offsets[shape])%12
+    let base = (a.key+12-open_pc)%12
+    (pos.fret+12-base)%12<5
+}
+
+@derive(Copy,Eq,Show)
+pub struct Node { pub pos: Position, pub degree: u64, pub penalty: u64 }
+
+pub struct Route {
+    pub path: Vec<Position> = []
+    pub cost: u64 = 1000000000
+    pub reason: str = ""
+}
+
+pub fn candidates(a: Setup, ch: Chord, index: u64, anchor: Option<Position>) -> Vec<Node> {
     let neck = a.neck
     let open_notes = tuning(neck)
-    let preferred: u64 = if a.line==2 { 3 } else { 2 }
-    let cursor = picked ?? position(open_notes,neck.capo,preferred,std.num.clamp(5u64,neck.lo,neck.hi))
-    for i in 0..chart.segments.len() {
-        let ch = chart.segments[i].chord
-        let cost: u64 = std.u64.MAX
-        let best = cursor
-        for string in 1..=6 {
-            if !on_string(neck.strings,string) { continue }
-            for f in neck.lo..=neck.hi {
-                let p = position(open_notes,neck.capo,string,f)
-                let .Some(t) = tone_at(ch.tones,p.midi) else { continue }
-                if a.guides_only && t.degree!=3 && t.degree!=7 { continue }
-                let score = distance(p.midi,cursor.midi)*20 + distance(f,cursor.fret)*2 + distance(string,cursor.string)*4
-                if a.line<=2 {
-                    if t.degree!=3 && t.degree!=7 { score+=1600 }
-                    if a.preset=="major251" {
-                        let third = (a.line==1 && i!=1) || (a.line==2 && i==1)
-                        if t.degree!=if third { 3u64 } else { 7u64 } { score+=4000 }
-                    }
-                    if string!=preferred { score+=600 }
+    let nodes: Vec<Node> = []
+    let options = a.study
+    let preferred = if a.line==2 { 3u64 } else { 2u64 }
+    for string in 1..=6 {
+        if !on_string(neck.strings,string) { continue }
+        for f in neck.lo..=neck.hi {
+            let p = position(open_notes,neck.capo,string,f)
+            let .Some(t) = tone_at(ch.tones,p.midi) else { continue }
+            if (role_flag(t.degree)&options.roles)==0 || !shape_ok(a,p) { continue }
+            let guide = t.degree==3 || t.degree==7
+            if a.guides_only && !guide { continue }
+            let cost: u64 = if guide { 0 } else { options.guide_weight }
+            if a.line<=2 {
+                if !guide { cost += 1600 }
+                if a.preset=="major251" {
+                    let third = (a.line==1 && index!=1) || (a.line==2 && index==1)
+                    if t.degree!=if third { 3u64 } else { 7u64 } { cost += 4000 }
                 }
-                if score<cost { cost = score; best = p }
+                if string!=preferred { cost += 600 }
+            }
+            if anchor is .Some(start) {
+                cost += distance(p.midi,start.midi)*2000+distance(p.fret,start.fret)*40+distance(string,start.string)*30
+            } else if index==0 {
+                cost += distance(p.fret,5)*2+distance(string,preferred)*3
+            }
+            nodes.push(Node { pos: p, degree: t.degree, penalty: cost })
+        }
+    }
+    nodes
+}
+
+pub const IMPOSSIBLE: u64 = 1000000000
+
+pub fn move_cost(w: Study, a: Node, b: Node, cadence: bool) -> u64 {
+    let old = a.pos
+    let next = b.pos
+    let pitch = distance(old.midi,next.midi)
+    if pitch>w.leap || (!w.repeat && pitch==0) || (w.motion==1 && next.midi<old.midi) ||
+        (w.motion==2 && next.midi>old.midi) { return IMPOSSIBLE }
+    let travel = distance(old.fret,next.fret)
+    let cost = pitch*w.pitch_weight+travel*w.fret_weight+distance(old.string,next.string)*w.cross_weight
+    if travel>3 { cost += (travel-3)*w.shift_weight }
+    if pitch>0 { cost += w.common_weight }
+    if cadence {
+        let resolved = (a.degree==7 && b.degree==3 && next.midi<old.midi && pitch<=2) ||
+            (a.degree==3 && b.degree==1 && next.midi==old.midi+1)
+        if !resolved { cost += w.resolve_weight }
+    }
+    cost
+}
+
+pub fn cadence(a: Setup, ch: Chord, next: Chord) -> bool {
+    a.line==4 && dominant(ch) && (ch.root.pc+5)%12==next.root.pc
+}
+
+priv fn no_candidates(a: Setup, ch: Chord) -> str {
+    let sym = symbol(ch)
+    if a.neck.strings==0 { return "No strings selected. Enable one string." }
+    if a.study.roles==0 { return "No intervals selected. Enable a chord interval." }
+    let degree_ok = false
+    let nearest = 99u64
+    let fret = 0u64
+    let inactive: u64 = 0
+    let shaped = false
+    for t in ch.tones {
+        if a.guides_only && t.degree!=3 && t.degree!=7 { continue }
+        if (role_flag(t.degree)&a.study.roles)==0 { continue }
+        degree_ok = true
+        let opens = tuning(a.neck)
+        for string in 1..=6 {
+            for f in 0..=a.neck.frets-a.neck.capo {
+                let pos = position(opens,a.neck.capo,string,f)
+                if pos.midi%12!=t.pitch.pc { continue }
+                let gap = distance(f,std.num.clamp(f,a.neck.lo,a.neck.hi))
+                if !shape_ok(a,pos) { if gap==0 && on_string(a.neck.strings,string) { shaped = true }; continue }
+                if !on_string(a.neck.strings,string) { if gap==0 { inactive = string }; continue }
+                if gap<nearest { nearest = gap; fret = f }
             }
         }
-        if cost==std.u64.MAX { return [] }
-        path.push(best)
-        cursor = best
     }
-    path
+    if !degree_ok {
+        if a.guides_only { return "$sym has no selected third or seventh. Turn off Thirds and sevenths only." }
+        return "$sym lacks the selected intervals. Include roots or change the chord."
+    }
+    if nearest<=24 { return "No $sym target fits. Extend the window to fret $fret." }
+    if inactive!=0 { return "No $sym target fits. Enable string $inactive." }
+    if shaped { return "No $sym target in this shape. Try Anywhere in CAGED." }
+    "No $sym target fits. Change the shape or interval selection."
+}
+
+// Enumerate the first candidate only for a cycle. Each relaxation then
+// finds a least-cost prefix ending at a particular physical position.
+priv fn search(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Position>, anchor_at: u64, alternative: bool) -> Route {
+    let layers: Vec<Vec<Node>> = []
+    let cadences: Vec<bool> = []
+    for i in first..=last {
+        let ch = chart.segments[i].chord
+        let source: Option<Position> = if i==anchor_at { anchor } else { .None }
+        let row = candidates(a,ch,i,source)
+        if row.is_empty() { return Route { reason: no_candidates(a,ch) } }
+        layers.push(move row)
+        let j = if i==first { last } else { i-1 }
+        cadences.push(cadence(a,chart.segments[j].chord,ch))
+    }
+    let w = a.study
+    let wrap = a.loop_on && last>first
+    if wrap && w.motion!=0 && !w.repeat {
+        return Route { reason: "A strictly one-way line can’t return to its start. Turn off Loop or allow both directions." }
+    }
+    let winner = Route {}
+    let runner = Route {}
+    let count = layers.len()
+    let starts = if wrap || alternative { layers[0].len() } else { 1u64 }
+    for seed in 0..starts {
+        let previous: Vec<u64> = []
+        for j in 0..layers[0].len() {
+            previous.push(if starts==1 || j==seed { layers[0][j].penalty } else { IMPOSSIBLE })
+        }
+        let edges: Vec<Vec<u64>> = []
+        let viable = true
+        for i in 1..count {
+            let row: Vec<u64> = []
+            let parents: Vec<u64> = []
+            viable = false
+            for node in layers[i] {
+                let low = IMPOSSIBLE
+                let parent = 0u64
+                for k in 0..previous.len() {
+                    if previous[k]>=low { continue }
+                    let sum = previous[k]+move_cost(w,layers[i-1][k],node,cadences[i])+node.penalty
+                    if sum<low { low = sum; parent = k }
+                }
+                row.push(low)
+                parents.push(parent)
+                if low<IMPOSSIBLE { viable = true }
+            }
+            if !viable { break }
+            edges.push(move parents)
+            previous = move row
+        }
+        if !viable { continue }
+        for end in 0..previous.len() {
+            let cost = previous[end]
+            if cost>=IMPOSSIBLE { continue }
+            if wrap { cost += move_cost(w,layers[count-1][end],layers[0][seed],cadences[0]) }
+            if cost>=runner.cost || (!alternative && cost>=winner.cost) { continue }
+            let path = Vec.filled(chart.segments.len(),layers[0][seed].pos)
+            let i = count
+            let at = end
+            while i>0 {
+                i -= 1
+                path[first+i] = layers[i][at].pos
+                if i>0 { at = edges[i-1][at] }
+            }
+            let result = Route { cost,path: move path }
+            if cost<winner.cost {
+                runner = move winner
+                winner = move result
+            } else { runner = move result }
+        }
+    }
+    if alternative && !runner.path.is_empty() { return runner }
+    if alternative && runner.path.is_empty() { winner.reason = "Only one start and ending pair fits your constraints." }
+    if winner.path.is_empty() {
+        winner.reason = if w.motion!=0 && wrap {
+            "A one-way loop needs one shared pitch. Turn Loop off to travel in one direction."
+        } else if !w.repeat {
+            "No legal line. Allow repeated pitches or widen the movement limit."
+        } else { "No connected line fits. Increase the maximum jump or allow both directions." }
+    }
+    winner
+}
+
+// Test each one-setting relaxation against the entire line before
+// recommending it. The user's setup remains untouched.
+pub fn solve(a: Setup, chart: Chart, first: u64, last: u64, anchor: Option<Position>, anchor_at: u64, alternative: bool) -> Route {
+    let route = search(a,chart,first,last,anchor,anchor_at,alternative)
+    if !route.path.is_empty() || !route.reason.starts_with("No connected") && !route.reason.starts_with("No legal line") { return route }
+    let candidate = a.clone()
+    if !a.study.repeat {
+        candidate.study.repeat = true
+        if !search(candidate,chart,first,last,anchor,anchor_at,false).path.is_empty() {
+            return Route { reason: "This line needs a held pitch. Allow repeated pitches." }
+        }
+        candidate.study.repeat = false
+    }
+    let low = a.study.leap+1
+    let high = 108u64
+    while low<high {
+        let limit = (low+high)/2
+        candidate.study.leap = limit
+        if search(candidate,chart,first,last,anchor,anchor_at,false).path.is_empty() { low = limit+1 }
+        else { high = limit }
+    }
+    if low<108 { return Route { reason: "No connected line. Raise the maximum jump to $low semitones." } }
+    route
+}
+
+pub fn explanation(s: State) -> str {
+    if s.path.is_empty() { return s.reason.clone() }
+    let p = s.path[s.index]
+    let j = following(s)
+    let q = s.path[j]
+    let a = s.chart.segments[s.index].chord
+    let b = s.chart.segments[j].chord
+    let from = role_at(a,p.midi)
+    let to = role_at(b,q.midi)
+    if p==q {
+        if from==to { return "Hold ${target_name(s,j)}. It remains the $to without a new attack." }
+        return "Hold ${target_name(s,j)}. The $from of ${symbol(a)} becomes the $to of ${symbol(b)}."
+    }
+    let steps = distance(p.midi,q.midi)
+    let way = if p.midi>q.midi { "down" } else { "up" }
+    let shift = if steps==0 { "Keep the pitch" } else if steps==1 { "Move $way a semitone" } else { "Move $way $steps semitones" }
+    let action = if p.string==q.string { "Stay on string ${p.string}" } else { "Cross to string ${q.string}" }
+    "$shift to ${target_name(s,j)}, the $to of ${symbol(b)}. $action at fret ${q.fret}."
 }
